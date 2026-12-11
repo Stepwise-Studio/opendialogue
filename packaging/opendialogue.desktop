@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OpenDialogue
+GenericName=Meeting Transcription
+Comment=Local-first meeting transcription. Everything stays on this machine.
+Exec=__BIN__/opendialogue
+Icon=opendialogue
+Terminal=false
+Categories=Office;AudioVideo;
+StartupWMClass=opendialogue

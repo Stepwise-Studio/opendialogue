@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="560" viewBox="0 0 1600 560">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>
+<rect width="100%" height="100%" fill="#18181b"/>
+<text x="40" y="34" fill="#fafafa" font-family="sans-serif" font-size="22" font-weight="600">Neverland Meetings - system design</text>
+<text x="40" y="56" fill="#a1a1aa" font-family="sans-serif" font-size="13">Rust + GPUI Kit - local-first transcription - phases as built on this laptop</text>
+<line x1="470" y1="135.0" x2="560" y2="155.0" stroke="#888" stroke-width="2" marker-end="url(#arr)"/>
+<text x="515.0" y="139.0" fill="#a1a1aa" font-family="sans-serif" font-size="12" text-anchor="middle">launch app</text>
+<line x1="470" y1="375.0" x2="560" y2="395.0" stroke="#888" stroke-width="2" marker-end="url(#arr)"/>
+<text x="515.0" y="379.0" fill="#a1a1aa" font-family="sans-serif" font-size="12" text-anchor="middle">raw PCM 16k mono</text>
+<line x1="1020" y1="395.0" x2="1110" y2="395.0" stroke="#888" stroke-width="2" marker-end="url(#arr)"/>
+<text x="1065.0" y="389.0" fill="#a1a1aa" font-family="sans-serif" font-size="12" text-anchor="middle">utterances</text>
+<line x1="790.0" y1="250" x2="1335.0" y2="300" stroke="#888" stroke-width="2" marker-end="url(#arr)"/>
+<text x="1062.5" y="269.0" fill="#a1a1aa" font-family="sans-serif" font-size="12" text-anchor="middle">segments</text>
+<line x1="1020" y1="155.0" x2="1110" y2="155.0" stroke="#888" stroke-width="2" marker-end="url(#arr)"/>
+<text x="1065.0" y="149.0" fill="#a1a1aa" font-family="sans-serif" font-size="12" text-anchor="middle">save / load</text>
+<line x1="790.0" y1="250" x2="790.0" y2="300" stroke="#888" stroke-width="2" marker-end="url(#arr)"/>
+<text x="790.0" y="269.0" fill="#a1a1aa" font-family="sans-serif" font-size="12" text-anchor="middle">levels</text>
+<rect x="40" y="60" width="430" height="150" rx="16" fill="#27272a" stroke="#3f3f46" stroke-width="1.5"/>
+<text x="58" y="90" fill="#fafafa" font-family="sans-serif" font-size="15" font-weight="600">GNOME QUICK SETTINGS  (phase 4)</text>
+<text x="58" y="118" fill="#d4d4d8" font-family="sans-serif" font-size="13">Meet tile - GNOME 50 extension (JS)</text>
+<text x="58" y="142" fill="#d4d4d8" font-family="sans-serif" font-size="13">addExternalIndicator() at end of grid</text>
+<text x="58" y="166" fill="#d4d4d8" font-family="sans-serif" font-size="13">click -&gt; gtk-launch neverland-meetings</text>
+<rect x="40" y="300" width="430" height="150" rx="16" fill="#27272a" stroke="#3f3f46" stroke-width="1.5"/>
+<text x="58" y="330" fill="#fafafa" font-family="sans-serif" font-size="15" font-weight="600">PIPEWIRE  (system)</text>
+<text x="58" y="358" fill="#d4d4d8" font-family="sans-serif" font-size="13">Microphone = default source (You)</text>
+<text x="58" y="382" fill="#d4d4d8" font-family="sans-serif" font-size="13">System audio = default sink monitor</text>
+<text x="58" y="406" fill="#d4d4d8" font-family="sans-serif" font-size="13">HDMI sink today, Built-in also works</text>
+<rect x="560" y="300" width="460" height="190" rx="16" fill="#27272a" stroke="#3f3f46" stroke-width="1.5"/>
+<text x="578" y="330" fill="#fafafa" font-family="sans-serif" font-size="15" font-weight="600">LIVE CAPTURE  audio.rs  (phase 2+3)</text>
+<text x="578" y="358" fill="#d4d4d8" font-family="sans-serif" font-size="13">pw-cat --record --raw s16 16kHz mono x2</text>
+<text x="578" y="382" fill="#d4d4d8" font-family="sans-serif" font-size="13">energy VAD: 30ms frames, 0.8s hangover</text>
+<text x="578" y="406" fill="#d4d4d8" font-family="sans-serif" font-size="13">utterances + live RMS level per channel</text>
+<text x="578" y="430" fill="#d4d4d8" font-family="sans-serif" font-size="13">NO audio files written (by design)</text>
+<rect x="560" y="60" width="460" height="190" rx="16" fill="#27272a" stroke="#3f3f46" stroke-width="1.5"/>
+<text x="578" y="90" fill="#fafafa" font-family="sans-serif" font-size="15" font-weight="600">GPUI WINDOW  Rust + GPUI Kit  (phase 1)</text>
+<text x="578" y="118" fill="#d4d4d8" font-family="sans-serif" font-size="13">Sidebar library | Sources + level bars</text>
+<text x="578" y="142" fill="#d4d4d8" font-family="sans-serif" font-size="13">Transcript pane (scroll, You / Others)</text>
+<text x="578" y="166" fill="#d4d4d8" font-family="sans-serif" font-size="13">Start/Stop, 1s tick drains utterances</text>
+<text x="578" y="190" fill="#d4d4d8" font-family="sans-serif" font-size="13">dark theme tokens, Stepwise styling</text>
+<rect x="1110" y="300" width="450" height="190" rx="16" fill="#27272a" stroke="#3f3f46" stroke-width="1.5"/>
+<text x="1128" y="330" fill="#fafafa" font-family="sans-serif" font-size="15" font-weight="600">WHISPER ENGINE  transcribe.rs  (phase 3)</text>
+<text x="1128" y="358" fill="#d4d4d8" font-family="sans-serif" font-size="13">whisper.cpp via whisper-rs, CPU build</text>
+<text x="1128" y="382" fill="#d4d4d8" font-family="sans-serif" font-size="13">default model: ggml-base.en (142 MB)</text>
+<text x="1128" y="406" fill="#d4d4d8" font-family="sans-serif" font-size="13">small.en alt via NEVERLAND_WHISPER_MODEL</text>
+<text x="1128" y="430" fill="#d4d4d8" font-family="sans-serif" font-size="13">CUDA/Vulkan GPU backend: pending install</text>
+<rect x="1110" y="60" width="450" height="190" rx="16" fill="#27272a" stroke="#3f3f46" stroke-width="1.5"/>
+<text x="1128" y="90" fill="#fafafa" font-family="sans-serif" font-size="15" font-weight="600">LOCAL STORE  store.rs  (phases 2-3)</text>
+<text x="1128" y="118" fill="#d4d4d8" font-family="sans-serif" font-size="13">SQLite: meetings + segments only</text>
+<text x="1128" y="142" fill="#d4d4d8" font-family="sans-serif" font-size="13">audio deleted after transcription</text>
+<text x="1128" y="166" fill="#d4d4d8" font-family="sans-serif" font-size="13">click past meeting -&gt; reload transcript</text>
+<text x="1128" y="190" fill="#d4d4d8" font-family="sans-serif" font-size="13">~/.local/share/neverland-meetings/</text>
+</svg>

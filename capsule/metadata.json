@@ -1,0 +1,10 @@
+{
+  "uuid": "opendialogue-capsule@opendialogue",
+  "name": "OpenDialogue Capsule",
+  "description": "Recording capsule pill for OpenDialogue: live waveform, timer, stop. Draggable.",
+  "shell-version": [
+    "50"
+  ],
+  "settings-schema": "",
+  "version": 2
+}

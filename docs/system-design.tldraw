@@ -1,0 +1,834 @@
+{
+ "tldrawFileFormatVersion": 1,
+ "schema": {
+  "schemaVersion": 2,
+  "sequences": {
+   "com.tldraw.store": 5,
+   "com.tldraw.shape": 4,
+   "com.tldraw.asset": 1,
+   "com.tldraw.binding": 0
+  }
+ },
+ "files": {},
+ "document": {
+  "id": "document:document",
+  "gridSize": 10,
+  "name": "Neverland Meetings - system design",
+  "pages": [
+   {
+    "id": "page:page",
+    "name": "System design",
+    "index": "a1",
+    "meta": {
+     "color": "#bbb"
+    }
+   }
+  ],
+  "assets": {},
+  "store": {
+   "page:page": {
+    "id": "page:page",
+    "typeName": "page",
+    "name": "System design",
+    "index": "a1",
+    "meta": {
+     "color": "#bbb"
+    }
+   },
+   "shape:qs": {
+    "id": "shape:qs",
+    "typeName": "shape",
+    "type": "geo",
+    "x": 40,
+    "y": 60,
+    "rotation": 0,
+    "isLocked": false,
+    "opacity": 1,
+    "meta": {},
+    "parentId": "page:page",
+    "index": "a1",
+    "props": {
+     "w": 430,
+     "h": 150,
+     "geo": "rectangle",
+     "color": "black",
+     "labelColor": "black",
+     "fill": "semi",
+     "dash": "draw",
+     "size": "m",
+     "font": "draw",
+     "text": "",
+     "align": "left",
+     "verticalAlign": "start",
+     "growY": 0,
+     "url": "",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "GNOME QUICK SETTINGS  (phase 4)"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "Meet tile - GNOME 50 extension (JS)"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "addExternalIndicator() at end of grid"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "click -> gtk-launch neverland-meetings"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "handles": null
+   },
+   "shape:pipewire": {
+    "id": "shape:pipewire",
+    "typeName": "shape",
+    "type": "geo",
+    "x": 40,
+    "y": 300,
+    "rotation": 0,
+    "isLocked": false,
+    "opacity": 1,
+    "meta": {},
+    "parentId": "page:page",
+    "index": "a2",
+    "props": {
+     "w": 430,
+     "h": 150,
+     "geo": "rectangle",
+     "color": "black",
+     "labelColor": "black",
+     "fill": "semi",
+     "dash": "draw",
+     "size": "m",
+     "font": "draw",
+     "text": "",
+     "align": "left",
+     "verticalAlign": "start",
+     "growY": 0,
+     "url": "",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "PIPEWIRE  (system)"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "Microphone = default source (You)"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "System audio = default sink monitor"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "HDMI sink today, Built-in also works"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "handles": null
+   },
+   "shape:capture": {
+    "id": "shape:capture",
+    "typeName": "shape",
+    "type": "geo",
+    "x": 560,
+    "y": 300,
+    "rotation": 0,
+    "isLocked": false,
+    "opacity": 1,
+    "meta": {},
+    "parentId": "page:page",
+    "index": "a3",
+    "props": {
+     "w": 460,
+     "h": 190,
+     "geo": "rectangle",
+     "color": "black",
+     "labelColor": "black",
+     "fill": "semi",
+     "dash": "draw",
+     "size": "m",
+     "font": "draw",
+     "text": "",
+     "align": "left",
+     "verticalAlign": "start",
+     "growY": 0,
+     "url": "",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "LIVE CAPTURE  audio.rs  (phase 2+3)"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "pw-cat --record --raw s16 16kHz mono x2"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "energy VAD: 30ms frames, 0.8s hangover"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "utterances + live RMS level per channel"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "NO audio files written (by design)"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "handles": null
+   },
+   "shape:gpui": {
+    "id": "shape:gpui",
+    "typeName": "shape",
+    "type": "geo",
+    "x": 560,
+    "y": 60,
+    "rotation": 0,
+    "isLocked": false,
+    "opacity": 1,
+    "meta": {},
+    "parentId": "page:page",
+    "index": "a4",
+    "props": {
+     "w": 460,
+     "h": 190,
+     "geo": "rectangle",
+     "color": "black",
+     "labelColor": "black",
+     "fill": "semi",
+     "dash": "draw",
+     "size": "m",
+     "font": "draw",
+     "text": "",
+     "align": "left",
+     "verticalAlign": "start",
+     "growY": 0,
+     "url": "",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "GPUI WINDOW  Rust + GPUI Kit  (phase 1)"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "Sidebar library | Sources + level bars"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "Transcript pane (scroll, You / Others)"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "Start/Stop, 1s tick drains utterances"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "dark theme tokens, Stepwise styling"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "handles": null
+   },
+   "shape:whisper": {
+    "id": "shape:whisper",
+    "typeName": "shape",
+    "type": "geo",
+    "x": 1110,
+    "y": 300,
+    "rotation": 0,
+    "isLocked": false,
+    "opacity": 1,
+    "meta": {},
+    "parentId": "page:page",
+    "index": "a5",
+    "props": {
+     "w": 450,
+     "h": 190,
+     "geo": "rectangle",
+     "color": "black",
+     "labelColor": "black",
+     "fill": "semi",
+     "dash": "draw",
+     "size": "m",
+     "font": "draw",
+     "text": "",
+     "align": "left",
+     "verticalAlign": "start",
+     "growY": 0,
+     "url": "",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "WHISPER ENGINE  transcribe.rs  (phase 3)"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "whisper.cpp via whisper-rs, CPU build"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "default model: ggml-base.en (142 MB)"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "small.en alt via NEVERLAND_WHISPER_MODEL"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "CUDA/Vulkan GPU backend: pending install"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "handles": null
+   },
+   "shape:store": {
+    "id": "shape:store",
+    "typeName": "shape",
+    "type": "geo",
+    "x": 1110,
+    "y": 60,
+    "rotation": 0,
+    "isLocked": false,
+    "opacity": 1,
+    "meta": {},
+    "parentId": "page:page",
+    "index": "a6",
+    "props": {
+     "w": 450,
+     "h": 190,
+     "geo": "rectangle",
+     "color": "black",
+     "labelColor": "black",
+     "fill": "semi",
+     "dash": "draw",
+     "size": "m",
+     "font": "draw",
+     "text": "",
+     "align": "left",
+     "verticalAlign": "start",
+     "growY": 0,
+     "url": "",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "LOCAL STORE  store.rs  (phases 2-3)"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "SQLite: meetings + segments only"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "audio deleted after transcription"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "click past meeting -> reload transcript"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "~/.local/share/neverland-meetings/"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "handles": null
+   },
+   "shape:arrowqsgpui": {
+    "id": "shape:arrowqsgpui",
+    "typeName": "shape",
+    "type": "arrow",
+    "x": 470,
+    "y": 135.0,
+    "rotation": 0,
+    "isLocked": false,
+    "opacity": 1,
+    "meta": {},
+    "parentId": "page:page",
+    "index": "a101",
+    "props": {
+     "kind": "arc",
+     "elbowed": false,
+     "arrowheadStart": "none",
+     "arrowheadEnd": "arrow",
+     "labelColor": "black",
+     "color": "black",
+     "fill": "none",
+     "dash": "draw",
+     "size": "m",
+     "font": "draw",
+     "text": "launch app",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "launch app"
+         }
+        ]
+       }
+      ]
+     },
+     "start": {
+      "type": "point",
+      "x": 0,
+      "y": 0
+     },
+     "end": {
+      "type": "point",
+      "x": 90,
+      "y": 20.0
+     },
+     "bend": 0,
+     "spline": false
+    },
+    "handles": null
+   },
+   "shape:arrowpipewirecapture": {
+    "id": "shape:arrowpipewirecapture",
+    "typeName": "shape",
+    "type": "arrow",
+    "x": 470,
+    "y": 375.0,
+    "rotation": 0,
+    "isLocked": false,
+    "opacity": 1,
+    "meta": {},
+    "parentId": "page:page",
+    "index": "a102",
+    "props": {
+     "kind": "arc",
+     "elbowed": false,
+     "arrowheadStart": "none",
+     "arrowheadEnd": "arrow",
+     "labelColor": "black",
+     "color": "black",
+     "fill": "none",
+     "dash": "draw",
+     "size": "m",
+     "font": "draw",
+     "text": "raw PCM 16k mono",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "raw PCM 16k mono"
+         }
+        ]
+       }
+      ]
+     },
+     "start": {
+      "type": "point",
+      "x": 0,
+      "y": 0
+     },
+     "end": {
+      "type": "point",
+      "x": 90,
+      "y": 20.0
+     },
+     "bend": 0,
+     "spline": false
+    },
+    "handles": null
+   },
+   "shape:arrowcapturewhisper": {
+    "id": "shape:arrowcapturewhisper",
+    "typeName": "shape",
+    "type": "arrow",
+    "x": 1020,
+    "y": 395.0,
+    "rotation": 0,
+    "isLocked": false,
+    "opacity": 1,
+    "meta": {},
+    "parentId": "page:page",
+    "index": "a103",
+    "props": {
+     "kind": "arc",
+     "elbowed": false,
+     "arrowheadStart": "none",
+     "arrowheadEnd": "arrow",
+     "labelColor": "black",
+     "color": "black",
+     "fill": "none",
+     "dash": "draw",
+     "size": "m",
+     "font": "draw",
+     "text": "utterances",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "utterances"
+         }
+        ]
+       }
+      ]
+     },
+     "start": {
+      "type": "point",
+      "x": 0,
+      "y": 0
+     },
+     "end": {
+      "type": "point",
+      "x": 90,
+      "y": 0.0
+     },
+     "bend": 0,
+     "spline": false
+    },
+    "handles": null
+   },
+   "shape:arrowwhispergpui": {
+    "id": "shape:arrowwhispergpui",
+    "typeName": "shape",
+    "type": "arrow",
+    "x": 790.0,
+    "y": 250,
+    "rotation": 0,
+    "isLocked": false,
+    "opacity": 1,
+    "meta": {},
+    "parentId": "page:page",
+    "index": "a104",
+    "props": {
+     "kind": "arc",
+     "elbowed": false,
+     "arrowheadStart": "none",
+     "arrowheadEnd": "arrow",
+     "labelColor": "black",
+     "color": "black",
+     "fill": "none",
+     "dash": "draw",
+     "size": "m",
+     "font": "draw",
+     "text": "segments",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "segments"
+         }
+        ]
+       }
+      ]
+     },
+     "start": {
+      "type": "point",
+      "x": 0,
+      "y": 0
+     },
+     "end": {
+      "type": "point",
+      "x": 545.0,
+      "y": 50
+     },
+     "bend": 0,
+     "spline": false
+    },
+    "handles": null
+   },
+   "shape:arrowgpuistore": {
+    "id": "shape:arrowgpuistore",
+    "typeName": "shape",
+    "type": "arrow",
+    "x": 1020,
+    "y": 155.0,
+    "rotation": 0,
+    "isLocked": false,
+    "opacity": 1,
+    "meta": {},
+    "parentId": "page:page",
+    "index": "a105",
+    "props": {
+     "kind": "arc",
+     "elbowed": false,
+     "arrowheadStart": "none",
+     "arrowheadEnd": "arrow",
+     "labelColor": "black",
+     "color": "black",
+     "fill": "none",
+     "dash": "draw",
+     "size": "m",
+     "font": "draw",
+     "text": "save / load",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "save / load"
+         }
+        ]
+       }
+      ]
+     },
+     "start": {
+      "type": "point",
+      "x": 0,
+      "y": 0
+     },
+     "end": {
+      "type": "point",
+      "x": 90,
+      "y": 0.0
+     },
+     "bend": 0,
+     "spline": false
+    },
+    "handles": null
+   },
+   "shape:arrowcapturegpui": {
+    "id": "shape:arrowcapturegpui",
+    "typeName": "shape",
+    "type": "arrow",
+    "x": 790.0,
+    "y": 250,
+    "rotation": 0,
+    "isLocked": false,
+    "opacity": 1,
+    "meta": {},
+    "parentId": "page:page",
+    "index": "a106",
+    "props": {
+     "kind": "arc",
+     "elbowed": false,
+     "arrowheadStart": "none",
+     "arrowheadEnd": "arrow",
+     "labelColor": "black",
+     "color": "black",
+     "fill": "none",
+     "dash": "draw",
+     "size": "m",
+     "font": "draw",
+     "text": "levels",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "levels"
+         }
+        ]
+       }
+      ]
+     },
+     "start": {
+      "type": "point",
+      "x": 0,
+      "y": 0
+     },
+     "end": {
+      "type": "point",
+      "x": 0.0,
+      "y": 50
+     },
+     "bend": 0,
+     "spline": false
+    },
+    "handles": null
+   }
+  }
+ },
+ "session": {
+  "version": 0,
+  "exportBackground": true,
+  "isFocusMode": false,
+  "isDebugMode": false,
+  "isToolLocked": false,
+  "pageStates": [],
+  "usersPresence": [],
+  "camera": {
+   "x": 800,
+   "y": 280,
+   "z": 1
+  }
+ }
+}

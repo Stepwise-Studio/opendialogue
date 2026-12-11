@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=OpenDialogue Watcher
+Comment=Watches for running meetings and offers one-click transcription
+Exec=__BIN__/opendialogue-watcher
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

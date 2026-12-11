@@ -1,0 +1,9 @@
+/target
+/dist/
+/.cargo/
+/progress.md
+*.db
+*.log
+models/
+/vendor-libs
+.DS_Store
