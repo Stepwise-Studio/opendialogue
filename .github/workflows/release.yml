@@ -21,7 +21,7 @@ jobs:
           sudo apt-get install -y \
             build-essential clang cmake pkg-config \
             libssl-dev libfontconfig-dev libzstd-dev \
-            libwayland-dev libwayland-cursor-dev \
+            libwayland-dev \
             libxkbcommon-dev libxkbcommon-x11-dev \
             libx11-xcb-dev libxcb1-dev libxcb-shape0-dev libxcb-image0-dev \
             libxcursor-dev libvulkan-dev libasound2-dev \
