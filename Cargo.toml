@@ -12,7 +12,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = "0.4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
-whisper-rs = { version = "0.14", features = ["cuda"] }
+whisper-rs = "0.14"
 hound = "3"
 parakeet-rs = { version = "0.5", features = ["sortformer"] }
 

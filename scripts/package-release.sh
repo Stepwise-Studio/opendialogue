@@ -18,6 +18,9 @@ cp packaging/install.sh packaging/opendialogue.desktop packaging/opendialogue-wa
 cp packaging/install.sh "$OUT/install.sh"
 cp README.md LICENSE "$OUT/"
 chmod +x "$OUT/opendialogue" "$OUT/opendialogue-watcher" "$OUT/install.sh"
+if command -v strip >/dev/null 2>&1; then
+    strip "$OUT/opendialogue" "$OUT/opendialogue-watcher" || true
+fi
 
 tar -czf "dist/$NAME.tar.gz" -C dist "$NAME"
 (cd dist && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
