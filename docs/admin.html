@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>OpenDialogue — Admin</title>
+<meta name="theme-color" content="#0a0a0b">
+<style>
+  @font-face{font-family:'Switzer';src:url('fonts/switzer-400.woff2') format('woff2');font-weight:400;font-display:swap}
+  @font-face{font-family:'Switzer';src:url('fonts/switzer-500.woff2') format('woff2');font-weight:500;font-display:swap}
+  @font-face{font-family:'Switzer';src:url('fonts/switzer-600.woff2') format('woff2');font-weight:600;font-display:swap}
+  :root{
+    --bg:#0a0a0b; --surface:#111113; --surface2:#161618; --inset:#0d0d0f;
+    --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.16);
+    --text:#fafafa; --body:#d4d4d8; --muted:#a1a1aa; --faint:#71717a;
+    --blue:#5ea8ff; --blue-dim:rgba(94,168,255,.14);
+    --red:#f87171; --red-dim:rgba(248,113,113,.10);
+    --green:#4ade80;
+    --r:12px;
+    --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:'Switzer',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    font-size:15px;line-height:1.55;letter-spacing:-.01em;-webkit-font-smoothing:antialiased;
+    overflow-x:hidden}
+  ::selection{background:#fafafa;color:#0a0a0b}
+  a{color:inherit;text-decoration:none}
+  :focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:6px}
+  button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+  .num{font-variant-numeric:tabular-nums}
+  .label{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--faint)}
+  .muted{color:var(--muted)} .faint{color:var(--faint)}
+
+  /* ---------- layout ---------- */
+  .app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
+  .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;
+    border-right:1px solid var(--line);background:var(--inset);padding:20px 14px 14px;overflow-y:auto}
+  .brand{display:flex;align-items:center;gap:10px;padding:2px 8px 18px;font-weight:600;font-size:15px;letter-spacing:-.02em}
+  .brand .mark{width:27px;height:27px;flex:none}
+  .brand small{display:block;font-size:11px;font-weight:500;color:var(--faint);letter-spacing:.06em;text-transform:uppercase}
+  .side nav{display:flex;flex-direction:column;gap:2px}
+  .side nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+    padding:8px 10px;border-radius:8px;font-size:14px;font-weight:500;color:var(--muted);transition:background .15s,color .15s}
+  .side nav button:hover{background:rgba(255,255,255,.05);color:var(--text)}
+  .side nav button.on{background:rgba(255,255,255,.08);color:var(--text)}
+  .side nav button svg{flex:none;opacity:.75}
+  .side .foot{margin-top:auto;padding-top:16px;border-top:1px solid var(--line)}
+  .statusline{display:flex;align-items:center;gap:8px;padding:0 8px 12px;font-size:12.5px;color:var(--muted)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex:none}
+  .dot.live{background:var(--green)} .dot.err{background:var(--red)}
+  .logout{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:8px;
+    font-size:14px;font-weight:500;color:var(--muted);transition:background .15s,color .15s}
+  .logout:hover{background:var(--red-dim);color:var(--red)}
+
+  .main{min-width:0;display:flex;flex-direction:column}
+  .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;
+    padding:14px 28px;border-bottom:1px solid var(--line);background:rgba(10,10,11,.88);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  .topbar h1{margin:0;font-size:16px;font-weight:600;letter-spacing:-.015em}
+  .topbar .range{margin-left:auto;font-size:13px;color:var(--muted);white-space:nowrap}
+  .pill{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border:1px solid var(--line2);
+    border-radius:999px;font-size:13px;color:var(--muted);white-space:nowrap}
+  .pill b{color:var(--text);font-weight:600}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 18px;border-radius:9px;
+    font-size:14px;font-weight:600;transition:background .15s,border-color .15s,color .15s;white-space:nowrap}
+  .btn.primary{background:var(--text);color:#0a0a0b}
+  .btn.primary:hover{background:#e4e4e7}
+  .btn.primary:disabled{opacity:.45;cursor:wait}
+  .btn.ghost{border:1px solid var(--line2);color:var(--text)}
+  .btn.ghost:hover{background:rgba(255,255,255,.06)}
+  .btn.sm{padding:6px 12px;font-size:13px;border-radius:8px}
+  .content{padding:26px 28px 60px;max-width:1180px;width:100%;margin:0 auto}
+
+  /* ---------- KPI cards ---------- */
+  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:14px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px}
+  .kpi .val{font-size:32px;font-weight:600;letter-spacing:-.03em;line-height:1.15;margin:8px 0 2px;font-variant-numeric:tabular-nums}
+  .kpi .sub{font-size:12.5px;color:var(--faint)}
+  .kpi .val.dim,#kpiDownloadsVal.dim{color:var(--faint)}
+
+  /* ---------- chart ---------- */
+  .chartcard{margin-bottom:14px}
+  .cardhead{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+  .cardhead h2{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em}
+  .legend{display:flex;gap:16px;margin-left:auto;font-size:12.5px;color:var(--muted)}
+  .legend span{display:inline-flex;align-items:center;gap:7px}
+  .sw{width:18px;height:3px;border-radius:2px;background:var(--blue)}
+  .sw.bar{height:9px;width:12px;border-radius:3px;background:rgba(255,255,255,.34)}
+  #chartWrap{position:relative}
+  #chartWrap svg{display:block;width:100%;height:auto}
+  .tip{position:absolute;pointer-events:none;background:#1c1c1f;border:1px solid var(--line2);border-radius:9px;
+    padding:9px 12px;font-size:12.5px;line-height:1.5;opacity:0;transition:opacity .12s;z-index:5;min-width:128px;
+    box-shadow:0 12px 32px rgba(0,0,0,.5)}
+  .tip.on{opacity:1}
+  .tip .t{font-weight:600;margin-bottom:3px}
+  .tip .row{display:flex;justify-content:space-between;gap:18px;color:var(--muted)}
+  .tip .row b{color:var(--text);font-variant-numeric:tabular-nums;font-weight:600}
+
+  /* ---------- breakdowns + table ---------- */
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+  .bd-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding:7px 0;align-items:baseline}
+  .bd-row + .bd-row{border-top:1px solid rgba(255,255,255,.045)}
+  .bd-name{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bd-val{font-size:14px;font-variant-numeric:tabular-nums;color:var(--body)}
+  .bd-bar{grid-column:1/-1;height:4px;border-radius:2px;background:rgba(255,255,255,.07);overflow:hidden}
+  .bd-bar i{display:block;height:100%;background:var(--text);opacity:.55;border-radius:2px;min-width:2px}
+  .bd-empty,.panel-empty{padding:26px 4px 10px;text-align:center;color:var(--faint);font-size:13.5px}
+  .skel{height:12px;border-radius:6px;background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.10),rgba(255,255,255,.05));
+    background-size:200% 100%;animation:shimmer 1.8s infinite;margin:10px 0}
+  @keyframes shimmer{to{background-position:-200% 0}}
+  @media (prefers-reduced-motion:reduce){.skel{animation:none}html{scroll-behavior:auto}}
+
+  .tblwrap{overflow-x:auto;margin:6px -20px -6px;padding:0 20px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:560px}
+  th{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);text-align:left;
+    padding:8px 12px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:9px 12px 9px 0;border-bottom:1px solid rgba(255,255,255,.045);color:var(--body);vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  td.tm,th.tm{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+  .ev{display:inline-block;padding:2px 9px;border-radius:999px;border:1px solid var(--line2);font-size:12px;font-weight:600;color:var(--text);white-space:nowrap}
+  .ev.dl{color:var(--blue);border-color:rgba(94,168,255,.35);background:var(--blue-dim)}
+  .prop{color:var(--muted);font-size:12.5px;word-break:break-word}
+  .prop b{color:var(--faint);font-weight:500;margin-right:4px}
+
+  /* ---------- states ---------- */
+  .banner{display:none;align-items:center;gap:10px 14px;padding:14px 18px;border-radius:var(--r);margin-bottom:14px;flex-wrap:wrap;
+    border:1px solid rgba(248,113,113,.35);background:var(--red-dim);font-size:14px}
+  .banner.on{display:flex}
+  .banner .grow{flex:1 1 280px;min-width:240px}
+  .banner .btn{flex:none}
+  .banner .t{font-weight:600;color:var(--red)}
+  .banner .d{color:var(--body);font-size:13px;word-break:break-word}
+  .emptyhero{display:none;text-align:center;padding:52px 28px 46px;margin-bottom:14px}
+  .emptyhero.on{display:block}
+  .emptyhero .ring{width:58px;height:58px;margin:0 auto 18px;border-radius:16px;border:1px solid var(--line2);
+    background:var(--surface2);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+  .emptyhero h2{margin:0 0 8px;font-size:21px;font-weight:600;letter-spacing:-.02em}
+  .emptyhero p{margin:0 auto 22px;max-width:520px;color:var(--muted);font-size:14.5px}
+  .emptyhero .steps{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:24px}
+  .emptyhero .step{display:flex;align-items:center;gap:9px;border:1px solid var(--line);background:var(--surface);
+    border-radius:999px;padding:7px 14px 7px 8px;font-size:13px;color:var(--muted)}
+  .emptyhero .step b{width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.09);color:var(--text);
+    display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:600}
+  .blurred{opacity:.38;pointer-events:none;filter:saturate(.4)}
+  .hidden{display:none !important}
+
+  /* ---------- login ---------- */
+  .loginm{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;padding:20px;
+    background:rgba(6,6,7,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  .loginm.on{display:flex}
+  .loginbox{width:100%;max-width:430px;background:var(--surface);border:1px solid var(--line2);border-radius:16px;
+    padding:30px 30px 26px;box-shadow:0 32px 80px rgba(0,0,0,.6)}
+  .loginbox .mark{width:40px;height:40px;border-radius:11px;border:1px solid var(--line2);background:var(--surface2);
+    display:flex;align-items:center;justify-content:center;margin-bottom:16px;color:var(--muted)}
+  .loginbox h2{margin:0 0 6px;font-size:20px;font-weight:600;letter-spacing:-.02em}
+  .loginbox .lede{margin:0 0 20px;color:var(--muted);font-size:14px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:12.5px;font-weight:600;margin-bottom:6px}
+  .field label span{color:var(--faint);font-weight:500}
+  .field input{width:100%;background:var(--inset);border:1px solid var(--line2);border-radius:9px;color:var(--text);
+    font-family:var(--mono);font-size:13.5px;padding:11px 13px;outline:none;transition:border-color .15s}
+  .field input:focus{border-color:rgba(255,255,255,.45)}
+  .field input::placeholder{color:#52525b}
+  .honest{display:flex;gap:9px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--inset);
+    font-size:12.5px;color:var(--muted);line-height:1.55;margin:4px 0 18px}
+  .honest svg{flex:none;margin-top:1px;color:var(--faint)}
+  .loginbox .btn.primary{width:100%}
+  .loginerr{display:none;margin-bottom:14px;padding:11px 14px;border-radius:10px;border:1px solid rgba(248,113,113,.35);
+    background:var(--red-dim);color:#fca5a5;font-size:13px;line-height:1.5}
+  .loginerr.on{display:block}
+  .loginbox .cancel{width:100%;margin-top:10px;color:var(--muted);font-size:13.5px;font-weight:500;padding:6px}
+  .loginbox .cancel:hover{color:var(--text)}
+  .help{margin-top:16px;font-size:12.5px;color:var(--faint);line-height:1.6}
+  .help a{color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+  .help a:hover{color:var(--text)}
+
+  @media (max-width:900px){
+    .app{grid-template-columns:1fr}
+    .side{position:static;height:auto;flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px;
+      border-right:none;border-bottom:1px solid var(--line);padding:14px 16px 12px}
+    .brand{padding:0;margin-right:auto}
+    .side nav{flex-direction:row;flex-wrap:wrap;order:3;width:100%}
+    .side nav button{width:auto}
+    .side .foot{margin:0;border-top:none;padding-top:0;display:flex;align-items:center;gap:4px}
+    .statusline{padding:0}
+    .logout{width:auto;padding:8px}
+    .logout span{display:none}
+    .kpis{grid-template-columns:1fr 1fr}
+    .grid2{grid-template-columns:1fr}
+    .topbar{padding:12px 16px}
+    .content{padding:20px 16px 48px}
+    .topbar .pill{display:none}
+  }
+  @media (max-width:430px){
+    .kpis{gap:10px}.kpi .val{font-size:25px}
+    .card{padding:15px 16px}
+    .tblwrap{margin:6px -16px -4px;padding:0 16px}
+    .loginbox{padding:24px 20px 20px}
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<div class="loginm" id="loginModal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+  <div class="loginbox">
+    <div class="mark" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1.6" fill="currentColor" stroke="none"/></svg>
+    </div>
+    <h2 id="loginTitle">Connect PostHog</h2>
+    <p class="lede">Your analytics, in your browser. Paste a PostHog Personal API Key and your Project ID to load the dashboard.</p>
+
+    <div class="loginerr" id="loginErr" role="alert"></div>
+
+    <form id="loginForm" novalidate>
+      <div class="field">
+        <label for="phKey">Personal API Key <span>— needs “Query Read” permission</span></label>
+        <input id="phKey" type="password" autocomplete="off" spellcheck="false" placeholder="phx_…" required>
+      </div>
+      <div class="field">
+        <label for="phProject">Project ID</label>
+        <input id="phProject" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="e.g. 123456" required>
+      </div>
+      <div class="honest">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        <span>Your key goes straight from this browser to PostHog’s API. It is stored only in <b>sessionStorage</b> — this tab, never localStorage, never in this file — and disappears when you close the tab or log out.</span>
+      </div>
+      <button class="btn primary" id="connectBtn" type="submit">Connect</button>
+      <button class="btn cancel" id="loginCancel" type="button">Cancel</button>
+    </form>
+
+    <p class="help">Find both in PostHog: <a href="https://us.posthog.com/settings/user-api-keys" target="_blank" rel="noopener">Personal API keys</a> (create one with Query Read) and your Project ID under <a href="https://us.posthog.com/settings/project-details" target="_blank" rel="noopener">Project settings</a>. If your project is on EU Cloud, the dashboard host needs a one-line change in this file.</p>
+  </div>
+</div>
+
+<!-- ================= APP ================= -->
+<div class="app" id="app" aria-hidden="true">
+  <aside class="side">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect x="6" y="6" width="116" height="116" rx="26" fill="#1c1c1f"/><g fill="#e4e4e7"><rect x="26" y="54" width="8" height="20" rx="4"/><rect x="41" y="44" width="8" height="40" rx="4"/><rect x="56" y="33" width="8" height="62" rx="4"/><rect x="71" y="40" width="8" height="48" rx="4"/><rect x="86" y="49" width="8" height="30" rx="4"/></g></svg>
+      <span>OpenDialogue<small>Admin</small></span>
+    </div>
+    <nav aria-label="Dashboard sections">
+      <button type="button" class="on" data-go="top">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="3.5" width="7" height="9" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.5"/></svg>
+        Overview</button>
+      <button type="button" data-go="panelDownloads">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M4.5 20h15"/></svg>
+        Downloads</button>
+      <button type="button" data-go="panelAudience">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5c2.4 2.3 3.6 5.2 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.2-3.6-8.5S9.6 5.8 12 3.5Z"/><path d="M4 12h16"/></svg>
+        Audience</button>
+      <button type="button" data-go="panelSources">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 15.5 15.5 8.5"/><path d="M11 5.5h6.5V12"/><path d="M13 18.5H6.5V12"/></svg>
+        Traffic sources</button>
+      <button type="button" data-go="panelEvents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1.1" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1.1" fill="currentColor" stroke="none"/></svg>
+        Content</button>
+    </nav>
+    <div class="foot">
+      <div class="statusline"><span class="dot" id="statusDot"></span><span id="statusText">Not connected</span></div>
+      <button class="logout hidden" id="logoutBtn" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+        <span>Logout</span>
+      </button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <h1>Overview</h1>
+      <span class="pill" id="projectPill">PostHog · <b>not connected</b></span>
+      <span class="range num" id="rangeLabel">Last 30 days</span>
+      <button class="btn ghost sm hidden" id="refreshBtn" type="button">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4h-4"/></svg>
+        Refresh</button>
+    </header>
+
+    <main class="content" id="top">
+      <div class="banner" id="errBanner" role="alert">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" style="color:var(--red);flex:none"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.4" r=".6" fill="currentColor"/></svg>
+        <div class="grow"><div class="t" id="errTitle">Could not load PostHog data</div><div class="d" id="errDetail"></div></div>
+        <button class="btn ghost sm" id="errRetry" type="button">Retry</button>
+        <button class="btn ghost sm" id="errSwitch" type="button">Use different key</button>
+      </div>
+
+      <section class="card emptyhero" id="emptyHero" aria-label="Not connected yet">
+        <div class="ring" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-8"/><path d="M22 20H2" opacity=".45"/></svg>
+        </div>
+        <h2>Connect PostHog to see your numbers</h2>
+        <p>Visitors, pageviews, downloads, country, operating system, browser, device and traffic sources — live from your PostHog project. Nothing here is sample data; the panels below fill in as soon as you connect.</p>
+        <div class="steps">
+          <span class="step"><b>1</b> Create a Personal API Key with Query Read</span>
+          <span class="step"><b>2</b> Copy your Project ID from project settings</span>
+          <span class="step"><b>3</b> Paste both here</span>
+        </div>
+        <button class="btn primary" id="emptyConnect" type="button">Connect PostHog</button>
+      </section>
+
+      <div id="dashBody" class="blurred">
+        <!-- KPIs -->
+        <section class="kpis" aria-label="Key numbers, last 30 days">
+          <div class="card kpi"><div class="label">Visitors</div><div class="val dim" id="kpiVisitors">—</div><div class="sub">unique people · unique persons</div></div>
+          <div class="card kpi"><div class="label">Pageviews</div><div class="val dim" id="kpiPageviews">—</div><div class="sub">$pageview events · 30 days</div></div>
+          <div class="card kpi"><div class="label">Downloads</div><div class="val dim" id="kpiDownloads">—</div><div class="sub">download_clicked events</div></div>
+          <div class="card kpi"><div class="label">Download conversion</div><div class="val dim" id="kpiConv">—</div><div class="sub">downloads ÷ pageviews</div></div>
+        </section>
+
+        <!-- Chart -->
+        <section class="card chartcard" id="panelDownloads">
+          <div class="cardhead">
+            <h2>Pageviews vs downloads</h2>
+            <span class="faint" style="font-size:12.5px">per day · last 30 days</span>
+            <div class="legend">
+              <span><i class="sw bar"></i>Pageviews</span>
+              <span><i class="sw"></i>Downloads</span>
+            </div>
+          </div>
+          <div id="chartWrap">
+            <div class="tip" id="chartTip"></div>
+            <div class="panel-empty" id="chartEmpty">
+              <div class="skel" style="width:92%"></div><div class="skel" style="width:76%"></div><div class="skel" style="width:84%"></div>
+              <p style="margin:12px 0 2px">No data yet — connect PostHog and the last 30 days will chart here.</p>
+            </div>
+            <svg id="chartSvg" class="hidden" role="img" aria-label="Daily pageviews and downloads chart"></svg>
+          </div>
+        </section>
+
+        <!-- Breakdowns -->
+        <section class="grid2" id="panelAudience" aria-label="Audience breakdowns">
+          <div class="card"><div class="cardhead"><h2>Countries</h2><span class="faint" style="font-size:12.5px">by pageview</span></div><div id="bdCountries"></div></div>
+          <div class="card"><div class="cardhead"><h2>Operating system</h2><span class="faint" style="font-size:12.5px">by pageview</span></div><div id="bdOS"></div></div>
+          <div class="card"><div class="cardhead"><h2>Browser</h2><span class="faint" style="font-size:12.5px">by pageview</span></div><div id="bdBrowser"></div></div>
+          <div class="card"><div class="cardhead"><h2>Device type</h2><span class="faint" style="font-size:12.5px">by pageview</span></div><div id="bdDevice"></div></div>
+        </section>
+
+        <!-- Traffic sources -->
+        <section class="grid2" id="panelSources" aria-label="Traffic source breakdowns">
+          <div class="card"><div class="cardhead"><h2>Referrers</h2><span class="faint" style="font-size:12.5px">referring domain · by pageview</span></div><div id="bdReferrers"></div></div>
+          <div class="card"><div class="cardhead"><h2>Channel</h2><span class="faint" style="font-size:12.5px">direct · organic · social · referral</span></div><div id="bdChannel"></div></div>
+          <div class="card"><div class="cardhead"><h2>UTM source</h2><span class="faint" style="font-size:12.5px">utm_source · by pageview</span></div><div id="bdUtmSource"></div></div>
+          <div class="card"><div class="cardhead"><h2>UTM medium</h2><span class="faint" style="font-size:12.5px">utm_medium · by pageview</span></div><div id="bdUtmMedium"></div></div>
+          <div class="card" style="grid-column:1/-1"><div class="cardhead"><h2>UTM campaigns</h2><span class="faint" style="font-size:12.5px">utm_campaign · by pageview</span></div><div id="bdUtmCampaign"></div></div>
+        </section>
+
+        <!-- Recent events -->
+        <section class="card" id="panelEvents">
+          <div class="cardhead"><h2>Recent events</h2><span class="faint" style="font-size:12.5px">latest 15 captured</span></div>
+          <div class="tblwrap">
+            <table>
+              <thead><tr><th class="tm">Time</th><th>Event</th><th>Key properties</th></tr></thead>
+              <tbody id="eventsBody"><tr><td colspan="3"><div class="panel-empty" style="padding:18px 0 8px">No events yet — connect PostHog to see what the site captures.</div></td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <p class="faint" style="font-size:12.5px;margin:18px 2px 0">Queries run live against PostHog’s Query API (HogQL) in your browser. Country comes from geo-IP; browser, OS and device type are parsed from the visitor’s user agent. Localhost visits are captured too once a project key is set on the site — filter them out in PostHog with a hostname filter or the deployment and test-traffic filters.</p>
+    </main>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var API_HOST = 'https://us.posthog.com'; /* EU Cloud projects: https://eu.posthog.com */
+  var SK = 'od_ph_key', SP = 'od_ph_project';
+  var $ = function (id) { return document.getElementById(id); };
+  var els = {
+    modal: $('loginModal'), form: $('loginForm'), keyInput: $('phKey'), projInput: $('phProject'),
+    connectBtn: $('connectBtn'), loginErr: $('loginErr'), app: $('app'),
+    emptyHero: $('emptyHero'), dashBody: $('dashBody'), banner: $('errBanner'),
+    errDetail: $('errDetail'), statusDot: $('statusDot'), statusText: $('statusText'),
+    projectPill: $('projectPill'), logoutBtn: $('logoutBtn'), refreshBtn: $('refreshBtn'),
+    chartSvg: $('chartSvg'), chartEmpty: $('chartEmpty'), chartTip: $('chartTip'), chartWrap: $('chartWrap')
+  };
+  var creds = null; /* {key, project} while connected */
+  var series = [];  /* [{day:'YYYY-MM-DD', pv, dl}] last 30 days, zero-filled client-side */
+
+  function fmt(n) { return Number(n || 0).toLocaleString('en-US'); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function sessionCreds() {
+    try {
+      var k = sessionStorage.getItem(SK), p = sessionStorage.getItem(SP);
+      return (k && p) ? { key: k, project: p } : null;
+    } catch (e) { return null; }
+  }
+  function storeCreds(c) {
+    try { sessionStorage.setItem(SK, c.key); sessionStorage.setItem(SP, c.project); } catch (e) {}
+  }
+  function clearCreds() {
+    try { sessionStorage.removeItem(SK); sessionStorage.removeItem(SP); } catch (e) {}
+  }
+
+  /* ---------- login modal ---------- */
+  function showLogin(prefillErr) {
+    els.modal.classList.add('on');
+    els.app.setAttribute('aria-hidden', 'true');
+    if (prefillErr) { els.loginErr.textContent = prefillErr; els.loginErr.classList.add('on'); }
+    else { els.loginErr.classList.remove('on'); els.loginErr.textContent = ''; }
+    setTimeout(function () { (creds ? els.projInput : els.keyInput).focus(); }, 30);
+  }
+  function hideLogin() {
+    els.modal.classList.remove('on');
+    els.app.removeAttribute('aria-hidden');
+  }
+  $('loginCancel').addEventListener('click', function () {
+    hideLogin();
+    if (!creds) showEmptyState();
+  });
+  $('emptyConnect').addEventListener('click', function () { showLogin(); });
+
+  els.form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var key = els.keyInput.value.trim(), proj = els.projInput.value.trim();
+    if (!key || !proj) {
+      els.loginErr.textContent = 'Both the Personal API Key and the Project ID are needed.';
+      els.loginErr.classList.add('on');
+      return;
+    }
+    if (!/^\d+$/.test(proj)) {
+      els.loginErr.textContent = 'Project ID should be a number (Project settings → Project details).';
+      els.loginErr.classList.add('on');
+      return;
+    }
+    els.loginErr.classList.remove('on');
+    els.connectBtn.disabled = true;
+    els.connectBtn.textContent = 'Connecting…';
+    creds = { key: key, project: proj };
+    loadAll().then(function (ok) {
+      els.connectBtn.disabled = false;
+      els.connectBtn.textContent = 'Connect';
+      if (ok) {
+        storeCreds(creds);
+        hideLogin();
+      } else {
+        /* stay on the login screen with a designed error; keep dashboard shell behind */
+        els.loginErr.textContent = 'PostHog could not be reached with that key and Project ID. Check the key has the Query Read permission and the Project ID is right for the US Cloud host, then try again.';
+        els.loginErr.classList.add('on');
+      }
+    });
+  });
+
+  /* ---------- states ---------- */
+  function setStatus(mode, text) {
+    els.statusDot.className = 'dot' + (mode ? ' ' + mode : '');
+    els.statusText.textContent = text;
+  }
+  function showEmptyState() {
+    creds = null;
+    els.emptyHero.classList.add('on');
+    els.dashBody.classList.add('blurred');
+    els.banner.classList.remove('on');
+    els.logoutBtn.classList.add('hidden');
+    els.refreshBtn.classList.add('hidden');
+    els.projectPill.innerHTML = 'PostHog · <b>not connected</b>';
+    setStatus('', 'Not connected');
+    resetPanels();
+  }
+  function showConnectedShell() {
+    els.emptyHero.classList.remove('on');
+    els.dashBody.classList.remove('blurred');
+    els.logoutBtn.classList.remove('hidden');
+    els.refreshBtn.classList.remove('hidden');
+    els.projectPill.innerHTML = 'PostHog · <b>project ' + esc(creds.project) + '</b>';
+    setStatus('live', 'Connected');
+  }
+  function showError(detail) {
+    els.errDetail.textContent = detail;
+    els.banner.classList.add('on');
+    setStatus('err', 'Connection error');
+    els.projectPill.innerHTML = 'PostHog · <b>project ' + esc(creds ? creds.project : '—') + '</b>';
+  }
+  function resetPanels() {
+    ['kpiVisitors', 'kpiPageviews', 'kpiDownloads', 'kpiConv'].forEach(function (id) {
+      var el = $(id); el.textContent = '—'; el.classList.add('dim');
+    });
+    els.chartSvg.classList.add('hidden');
+    els.chartEmpty.classList.remove('hidden');
+    ['bdCountries', 'bdOS', 'bdBrowser', 'bdDevice', 'bdReferrers', 'bdChannel', 'bdUtmSource', 'bdUtmMedium', 'bdUtmCampaign'].forEach(function (id) {
+      $(id).innerHTML = '<div class="bd-empty">Connect PostHog to see this breakdown.</div>';
+    });
+    $('eventsBody').innerHTML = '<tr><td colspan="3"><div class="panel-empty" style="padding:18px 0 8px">No events yet — connect PostHog to see what the site captures.</div></td></tr>';
+    series = [];
+  }
+  els.logoutBtn.addEventListener('click', function () {
+    clearCreds();
+    els.keyInput.value = ''; els.projInput.value = '';
+    showEmptyState();
+  });
+  $('errRetry').addEventListener('click', function () { if (creds) loadAll(); });
+  $('errSwitch').addEventListener('click', function () { showLogin(); });
+  els.refreshBtn.addEventListener('click', function () { if (creds) loadAll(); });
+
+  /* ---------- sidebar scroll targets (real, not decorative) ---------- */
+  var navBtns = Array.prototype.slice.call(document.querySelectorAll('.side nav button'));
+  navBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      navBtns.forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+      var id = b.getAttribute('data-go');
+      var target = id === 'top' ? null : document.getElementById(id);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      else window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  /* ---------- PostHog Query API ---------- */
+  function hogql(sql) {
+    return fetch(API_HOST + '/api/projects/' + encodeURIComponent(creds.project) + '/query/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + creds.key
+      },
+      body: JSON.stringify({ query: { kind: 'HogQLQuery', query: sql } })
+    }).then(function (res) {
+      return res.text().then(function (text) {
+        var data = null;
+        try { data = JSON.parse(text); } catch (e) {}
+        if (!res.ok) {
+          var msg = (data && (data.detail || data.error || data.message)) || ('HTTP ' + res.status);
+          var err = new Error(msg);
+          err.status = res.status;
+          throw err;
+        }
+        return data;
+      });
+    });
+  }
+  /* Normalise HogQL responses: {columns:[...], results:[[v,...],...]} or {results:[{...}]} */
+  function rowsOf(data) {
+    if (!data) return [];
+    var r = data.results;
+    if (!r) return [];
+    if (r.length && r[0] && typeof r[0] === 'object' && !Array.isArray(r[0])) return r;
+    var cols = data.columns || [];
+    return r.map(function (row) {
+      var o = {};
+      cols.forEach(function (c, i) { o[c] = row[i]; });
+      if (cols.length === 0 && Array.isArray(row)) { o._0 = row[0]; o._1 = row[1]; }
+      return o;
+    });
+  }
+  function errText(e) {
+    if (e && e.status === 401) return 'PostHog rejected the key (401). It needs the Query Read permission, and the Project ID must belong to the US Cloud host used here.';
+    if (e && e.status === 404) return 'Project not found (404). Copy the numeric Project ID from PostHog Project settings and check the cloud host (US here, EU would be eu.posthog.com).';
+    if (e && e.status) return 'PostHog returned HTTP ' + e.status + (e.message ? ' — ' + e.message : '') + '.';
+    return 'Network error — the browser could not reach ' + API_HOST + '. Check the connection and retry.';
+  }
+  var SINCE = "timestamp >= now() - INTERVAL 30 DAY";
+  var Q = {
+    kpis: "SELECT countIf(event = '$pageview') AS pv, count(DISTINCT if(event = '$pageview', distinct_id, NULL)) AS visitors, countIf(event = 'download_clicked') AS dl FROM events WHERE " + SINCE,
+    pvDaily: "SELECT toDate(timestamp) AS day, count() AS c FROM events WHERE event = '$pageview' AND " + SINCE + " GROUP BY day ORDER BY day",
+    dlDaily: "SELECT toDate(timestamp) AS day, count() AS c FROM events WHERE event = 'download_clicked' AND " + SINCE + " GROUP BY day ORDER BY day",
+    countries: "SELECT coalesce(nullIf(properties.$geoip_country_name, ''), 'Unknown') AS v, count() AS c FROM events WHERE event = '$pageview' AND " + SINCE + " GROUP BY v ORDER BY c DESC LIMIT 8",
+    os: "SELECT coalesce(nullIf(properties.$os, ''), 'Unknown') AS v, count() AS c FROM events WHERE event = '$pageview' AND " + SINCE + " GROUP BY v ORDER BY c DESC LIMIT 8",
+    browser: "SELECT coalesce(nullIf(properties.$browser, ''), 'Unknown') AS v, count() AS c FROM events WHERE event = '$pageview' AND " + SINCE + " GROUP BY v ORDER BY c DESC LIMIT 8",
+    device: "SELECT coalesce(nullIf(properties.$device_type, ''), 'Unknown') AS v, count() AS c FROM events WHERE event = '$pageview' AND " + SINCE + " GROUP BY v ORDER BY c DESC LIMIT 8",
+    referrers: "SELECT coalesce(nullIf(properties.$referring_domain, ''), '(direct)') AS v, count() AS c FROM events WHERE event = '$pageview' AND " + SINCE + " GROUP BY v ORDER BY c DESC LIMIT 8",
+    channel: "SELECT CASE WHEN coalesce(nullIf(properties.$referring_domain, ''), '') = '' THEN 'Direct' WHEN properties.$referring_domain LIKE '%google.%' OR properties.$referring_domain LIKE '%bing.%' OR properties.$referring_domain LIKE '%duckduckgo.%' OR properties.$referring_domain LIKE '%yahoo.%' THEN 'Organic search' WHEN properties.$referring_domain LIKE '%facebook.%' OR properties.$referring_domain LIKE '%instagram.%' OR properties.$referring_domain LIKE '%twitter.%' OR properties.$referring_domain LIKE '%linkedin.%' OR properties.$referring_domain LIKE '%youtube.%' OR properties.$referring_domain LIKE '%tiktok.%' OR properties.$referring_domain LIKE '%reddit.%' OR properties.$referring_domain LIKE '%mastodon.%' THEN 'Social' WHEN properties.$referring_domain LIKE '%github.%' THEN 'GitHub' ELSE 'Referral' END AS v, count() AS c FROM events WHERE event = '$pageview' AND " + SINCE + " GROUP BY v ORDER BY c DESC LIMIT 8",
+    utmSource: "SELECT coalesce(nullIf(properties.utm_source, ''), '(none)') AS v, count() AS c FROM events WHERE event = '$pageview' AND " + SINCE + " GROUP BY v ORDER BY c DESC LIMIT 8",
+    utmMedium: "SELECT coalesce(nullIf(properties.utm_medium, ''), '(none)') AS v, count() AS c FROM events WHERE event = '$pageview' AND " + SINCE + " GROUP BY v ORDER BY c DESC LIMIT 8",
+    utmCampaign: "SELECT coalesce(nullIf(properties.utm_campaign, ''), '(none)') AS v, count() AS c FROM events WHERE event = '$pageview' AND " + SINCE + " GROUP BY v ORDER BY c DESC LIMIT 8",
+    events: "SELECT timestamp, event, properties.$current_url AS url, properties.$os AS os, properties.$browser AS browser, properties.$device_type AS device, properties.$geoip_country_name AS country, properties.$referring_domain AS refdom, properties.source AS source, properties.href AS href, properties.question AS question FROM events WHERE " + SINCE + " ORDER BY timestamp DESC LIMIT 15"
+  };
+
+  function loadAll() {
+    showConnectedShell();
+    els.banner.classList.remove('on');
+    setStatus('', 'Loading…');
+    var jobs = [
+      hogql(Q.kpis), hogql(Q.pvDaily), hogql(Q.dlDaily),
+      hogql(Q.countries), hogql(Q.os), hogql(Q.browser), hogql(Q.device),
+      hogql(Q.referrers), hogql(Q.channel), hogql(Q.utmSource), hogql(Q.utmMedium), hogql(Q.utmCampaign),
+      hogql(Q.events)
+    ];
+    return Promise.all(jobs.map(function (p) {
+      return p.then(function (d) { return { ok: true, data: d }; },
+                     function (e) { return { ok: false, err: e }; });
+    })).then(function (res) {
+      var failed = res.filter(function (r) { return !r.ok; });
+      if (failed.length === res.length) {
+        showError(errText(failed[0].err));
+        resetPanels();
+        return false;
+      }
+      els.banner.classList.remove('on');
+      setStatus('live', 'Connected');
+      if (failed.length) showError(errText(failed[0].err) + ' Some panels could not load; the rest below are live.');
+      var byOk = function (i) { return res[i].ok ? res[i].data : null; };
+      paintKpis(rowsOf(byOk(0))[0]);
+      paintChart(rowsOf(byOk(1)), rowsOf(byOk(2)));
+      paintBreakdown('bdCountries', rowsOf(byOk(3)));
+      paintBreakdown('bdOS', rowsOf(byOk(4)));
+      paintBreakdown('bdBrowser', rowsOf(byOk(5)));
+      paintBreakdown('bdDevice', rowsOf(byOk(6)));
+      paintBreakdown('bdReferrers', rowsOf(byOk(7)));
+      paintBreakdown('bdChannel', rowsOf(byOk(8)));
+      paintBreakdown('bdUtmSource', rowsOf(byOk(9)));
+      paintBreakdown('bdUtmMedium', rowsOf(byOk(10)));
+      paintBreakdown('bdUtmCampaign', rowsOf(byOk(11)));
+      paintEvents(rowsOf(byOk(12)));
+      return true;
+    });
+  }
+
+  function paintKpis(row) {
+    row = row || {};
+    var pv = Number(row.pv || 0), vis = Number(row.visitors || 0), dl = Number(row.dl || 0);
+    var put = function (id, v) { var el = $(id); el.textContent = v; el.classList.remove('dim'); };
+    put('kpiVisitors', fmt(vis));
+    put('kpiPageviews', fmt(pv));
+    put('kpiDownloads', fmt(dl));
+    put('kpiConv', pv > 0 ? (dl / pv * 100).toFixed(1) + '%' : '—');
+    if (pv === 0) $('kpiConv').classList.add('dim');
+  }
+
+  function last30Days() {
+    var out = [], now = new Date();
+    for (var i = 29; i >= 0; i--) {
+      var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      var key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      out.push({ day: key, pv: 0, dl: 0 });
+    }
+    return out;
+  }
+  function paintChart(pvRows, dlRows) {
+    series = last30Days();
+    var byDay = {};
+    series.forEach(function (s) { byDay[s.day] = s; });
+    var dayKey = function (v) {
+      if (v == null) return null;
+      var s = String(v).slice(0, 10);
+      return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+    };
+    pvRows.forEach(function (r) { var k = dayKey(r.day); if (k && byDay[k]) byDay[k].pv = Number(r.c || 0); });
+    dlRows.forEach(function (r) { var k = dayKey(r.day); if (k && byDay[k]) byDay[k].dl = Number(r.c || 0); });
+
+    var maxPv = Math.max.apply(null, series.map(function (s) { return s.pv; }).concat([0]));
+    var maxDl = Math.max.apply(null, series.map(function (s) { return s.dl; }).concat([0]));
+    var W = 920, H = 300, padL = 44, padR = 14, padT = 16, padB = 30;
+    var iw = W - padL - padR, ih = H - padT - padB;
+    var step = iw / series.length, barW = Math.max(6, step * 0.55);
+    var ticks = 4, parts = [], yOfPv = function (v) { return padT + ih - (maxPv ? v / maxPv * ih : 0); };
+    for (var t = 0; t <= ticks; t++) {
+      var tv = Math.round(maxPv * t / ticks), y = yOfPv(tv);
+      parts.push('<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="rgba(255,255,255,.07)" stroke-width="1"/>');
+      parts.push('<text x="' + (padL - 9) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11" fill="#71717a">' + fmt(tv) + '</text>');
+    }
+    series.forEach(function (s, i) {
+      var x = padL + i * step + (step - barW) / 2, h = maxPv ? s.pv / maxPv * ih : 0;
+      if (h > 0) parts.push('<rect x="' + x.toFixed(1) + '" y="' + (padT + ih - h).toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="3" fill="rgba(255,255,255,.30)"/>');
+      if (i % 5 === 0 || i === series.length - 1) {
+        var lbl = s.day.slice(5).replace('-', '/');
+        parts.push('<text x="' + (padL + i * step + step / 2).toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle" font-size="11" fill="#71717a">' + lbl + '</text>');
+      }
+    });
+    /* downloads line on the same axis when scales are comparable; own scale otherwise */
+    var scaleDl = maxDl > 0 ? ih / maxDl : 0;
+    var sameScale = maxPv === 0 || maxDl <= maxPv;
+    var pts = series.map(function (s, i) {
+      var y = sameScale ? yOfPv(s.dl) : padT + ih - s.dl * scaleDl;
+      return (padL + i * step + step / 2).toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    var dlDots = series.map(function (s, i) {
+      if (!s.dl) return '';
+      var y = sameScale ? yOfPv(s.dl) : padT + ih - s.dl * scaleDl;
+      return '<circle cx="' + (padL + i * step + step / 2).toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3" fill="#5ea8ff"/>';
+    }).join('');
+    els.chartSvg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    els.chartSvg.innerHTML =
+      parts.join('') +
+      '<polyline points="' + pts + '" fill="none" stroke="#5ea8ff" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>' +
+      dlDots;
+    els.chartEmpty.classList.add('hidden');
+    els.chartSvg.classList.remove('hidden');
+    bindChartHover(step, padL);
+  }
+  function bindChartHover(step, padL) {
+    var tip = els.chartTip, svg = els.chartSvg;
+    function clear() { tip.classList.remove('on'); }
+    svg.onmousemove = function (ev) {
+      var rect = svg.getBoundingClientRect();
+      if (!rect.width) return;
+      var x = (ev.clientX - rect.left) / rect.width * 920;
+      var idx = Math.floor((x - padL) / step);
+      if (idx < 0 || idx >= series.length) { clear(); return; }
+      var s = series[idx];
+      var nice = new Date(s.day + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+      tip.innerHTML = '<div class="t">' + esc(nice) + '</div>' +
+        '<div class="row"><span>Pageviews</span><b>' + fmt(s.pv) + '</b></div>' +
+        '<div class="row"><span>Downloads</span><b>' + fmt(s.dl) + '</b></div>';
+      var wrapRect = els.chartWrap.getBoundingClientRect();
+      var tx = ev.clientX - wrapRect.left + 14, ty = ev.clientY - wrapRect.top - 10;
+      tx = Math.min(tx, wrapRect.width - 150);
+      tip.style.left = Math.max(0, tx) + 'px';
+      tip.style.top = Math.max(0, ty) + 'px';
+      tip.classList.add('on');
+    };
+    svg.onmouseleave = clear;
+    svg.ontouchmove = function (ev) { if (ev.touches[0]) svg.onmousemove({ clientX: ev.touches[0].clientX, clientY: ev.touches[0].clientY }); };
+    svg.ontouchend = clear;
+  }
+
+  function paintBreakdown(id, rows) {
+    var el = $(id);
+    if (!rows || !rows.length) { el.innerHTML = '<div class="bd-empty">No pageviews in the last 30 days yet.</div>'; return; }
+    var max = Math.max.apply(null, rows.map(function (r) { return Number(r.c || 0); }).concat([1]));
+    el.innerHTML = rows.map(function (r) {
+      var c = Number(r.c || 0);
+      return '<div class="bd-row"><span class="bd-name">' + esc(r.v || 'Unknown') + '</span>' +
+        '<span class="bd-val">' + fmt(c) + '</span>' +
+        '<span class="bd-bar"><i style="width:' + Math.max(1.5, c / max * 100).toFixed(1) + '%"></i></span></div>';
+    }).join('');
+  }
+
+  function paintEvents(rows) {
+    var tb = $('eventsBody');
+    if (!rows || !rows.length) {
+      tb.innerHTML = '<tr><td colspan="3"><div class="panel-empty" style="padding:18px 0 8px">No events in the last 30 days yet.</div></td></tr>';
+      return;
+    }
+    tb.innerHTML = rows.map(function (r) {
+      var when = '';
+      if (r.timestamp) {
+        var d = new Date(r.timestamp);
+        when = isNaN(d.getTime()) ? String(r.timestamp) :
+          d.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+      }
+      var props = [];
+      var add = function (label, val) { if (val) props.push('<b>' + label + '</b>' + esc(val)); };
+      add('source', r.source); add('href', r.href); add('question', r.question);
+      add('country', r.country); add('from', r.refdom); add('os', r.os); add('browser', r.browser); add('device', r.device);
+      if (r.url && props.length < 5) add('url', r.url);
+      var isDl = r.event === 'download_clicked';
+      return '<tr><td class="tm">' + esc(when) + '</td>' +
+        '<td><span class="ev' + (isDl ? ' dl' : '') + '">' + esc(r.event || '—') + '</span></td>' +
+        '<td class="prop">' + (props.length ? props.join(' · ') : '<span class="faint">—</span>') + '</td></tr>';
+    }).join('');
+  }
+
+  /* ---------- boot ---------- */
+  var saved = sessionCreds();
+  if (saved) {
+    creds = saved;
+    els.keyInput.value = saved.key;
+    els.projInput.value = saved.project;
+    loadAll();
+  } else {
+    showEmptyState();
+  }
+})();
+</script>
+</body>
+</html>

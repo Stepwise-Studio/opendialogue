@@ -1,77 +1,71 @@
-# OpenDialogue
+<p align="center">
+  <img src="packaging/opendialogue.svg" width="96" alt="OpenDialogue icon">
+</p>
 
-Local-first meeting transcription for Linux. Rust + GPUI. Everything on-device — nothing leaves this machine.
+<h1 align="center">OpenDialogue</h1>
 
-OpenDialogue records your microphone and the system audio (everyone else on the call) as two channels, transcribes them on-device with speaker diarization, and keeps a searchable library of meetings on disk. Mark highlights while you listen back, rename speakers, crop profile photos, export Markdown. A small GNOME capsule pill floats over your desktop while recording: live waveform, timer, pause, stop.
+<p align="center">
+  Meetings, transcribed on your machine.<br>
+  No cloud. No accounts. Nothing leaves your computer.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Stepwise-Studio/opendialogue/releases/latest"><img src="https://img.shields.io/github/v/release/Stepwise-Studio/opendialogue?label=Download" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green" alt="MIT License"></a>
+  <a href="https://opendialogue.stepwise.studio"><img src="https://img.shields.io/badge/Website-opendialogue.stepwise.studio-blue" alt="Website"></a>
+</p>
+
+![OpenDialogue main window](docs/shots/mainpage.jpg)
+
+Press **Super+M** in any app and recording starts. A small floating pill shows
+the timer while you work. Every voice is labelled as it speaks, and the whole
+transcript is made and stored on your own computer.
 
 ## Features
 
-- **Two-channel capture** — mic and system audio via PipeWire, no virtual cables, no bots joining your meetings.
-- **On-device diarized transcription** — Parakeet TDT int8 (CPU) by default, Whisper fallback, Nemotron-3 diarization labels other participants by voice.
-- **Fully offline after install** — models download once (~1 GB), then the app never touches the network.
-- **Recording capsule** — GNOME Shell extension pill with a live waveform that follows your voice.
-- **Meeting watcher** — detects when a meeting app starts capturing audio and offers one-click transcription; binds a global shortcut (default Super+M style, configurable) to toggle recording.
-- **Library** — SQLite store, fast search, rename/title editing, speaker names and avatars, highlights, Markdown export.
-- **Quiet chrome** — zinc-on-black interface, true-black backgrounds, no accent-color confetti.
+- **Start from anywhere** — one shortcut, recording begins instantly.
+- **Every voice gets detected** — speakers are labelled by voice on-device, and you can rename them in one click.
+- **Mark the lines that matter** — highlight, bold and italic parts of the transcript; your marks stay in the export.
+- **Export in one click** — clean Markdown with speakers, timestamps and highlights preserved.
+- **Fully offline** — models download once during install. After that, no network, ever.
 
-## Install (release tarball)
+![Transcript with speakers and highlights](docs/shots/transcript.png)
 
-Requirements: a Linux desktop with PipeWire (`pw-record`, `wpctl`). The capsule pill needs GNOME Shell 50; the app itself runs on any desktop.
+## Install
 
-```bash
-tar xzf opendialogue-v0.1.0-linux-x86_64.tar.gz
-cd opendialogue-v0.1.0-linux-x86_64
-./install.sh            # add --with-whisper for the optional Whisper fallback model
-```
-
-`install.sh` installs the binaries to `~/.local/bin`, the capsule extension, desktop entries and watcher autostart, and downloads the models (checksum-verified) into `~/.local/share/opendialogue/models/`. After installing, **log out and back in once** so GNOME Shell loads the capsule extension, then launch `opendialogue` from your app grid or a terminal.
-
-Useful flags: `./install.sh --skip-models`, `./install.sh --models-only`, `./install.sh --prefix /usr/local` (then run with sudo where needed).
-
-## Build from source
+Linux with PipeWire is all you need. One command installs the app and
+downloads the speech models (about 1 GB, checksum-verified):
 
 ```bash
-cargo build --release
-cargo test --release
-./target/release/opendialogue
+curl -fsSL https://raw.githubusercontent.com/Stepwise-Studio/opendialogue/main/packaging/install.sh | sh
 ```
 
-Models are looked up in `${XDG_DATA_HOME:-~/.local/share}/opendialogue/models/`. If they are missing, the app still opens — recording stays disabled until a transcription model is present. Point the `OPENDIALOGUE_*` env vars (below) anywhere to override locations.
+After installing, log out and back in once so GNOME loads the floating
+recording pill, then launch OpenDialogue from your app grid. The download
+itself is about 29 MB.
 
-| Env var | Purpose |
-|---|---|
-| `OPENDIALOGUE_ENGINE=parakeet\|whisper` | Force a transcription engine |
-| `OPENDIALOGUE_PARAKEET_MODEL` | Parakeet model directory |
-| `OPENDIALOGUE_UNIFIED_MODEL` | Streaming Parakeet Unified directory |
-| `OPENDIALOGUE_WHISPER_MODEL` | Whisper `.bin` model path |
-| `OPENDIALOGUE_DIAR_MODEL` | Diarization ONNX path |
-| `OPENDIALOGUE_DIARIZATION=0` | Disable diarization |
-| `OPENDIALOGUE_STREAMING=0` | Disable streaming transcription |
-| `OPENDIALOGUE_SILERO_VAD` | Silero VAD ONNX path |
-| `OPENDIALOGUE_VAD=energy` | Use the energy VAD instead of Silero |
-
-Legacy `NEVERLAND_*` names still work. Upgrading from Neverland Meetings builds: the data directory is migrated automatically on first launch.
-
-## How it works
-
-- `src/audio.rs` — PipeWire capture (mic + system), Silero/energy VAD, chunking.
-- `src/transcribe.rs` — Parakeet/Whisper engines, Nemotron diarizer.
-- `src/store.rs` — SQLite library, data-dir resolution with legacy migration.
-- `src/main.rs` — the GPUI interface, capsule-state publisher, shortcut management.
-- `src/bin/opendialogue-watcher.rs` — meeting detection, start prompt, GNOME keybinding sync.
-- `capsule/` — the GNOME Shell capsule extension (waveform pill).
-- `packaging/` — installer, desktop entries, icon. `scripts/package-release.sh` assembles a release tarball.
-
-Measured numbers live in [docs/benchmarks.md](docs/benchmarks.md). The website with screenshots is in [docs/index.html](docs/index.html).
+Prefer a manual install, a release tarball, or building from source? See the
+[releases page](https://github.com/Stepwise-Studio/opendialogue/releases/latest).
 
 ## Privacy
 
-OpenDialogue has no accounts, no telemetry, and no network calls in the app itself. Audio is transcribed on your CPU/GPU and stored only in your data directory (`~/.local/share/opendialogue/`). The installer downloads models once from their public hosts; after that you can disconnect and use it forever.
+Transcription runs on your own CPU. Recordings live in one folder on your
+disk (`~/.local/share/opendialogue/`). There is no account, no telemetry, and
+the app makes no network calls — and it is open source, so you can check that
+yourself.
 
 ## Models and licenses
 
-Models are fetched by `install.sh` from their public hosts and remain under their own licenses (upstream model cards apply): Parakeet TDT int8 (NVIDIA Parakeet), Nemotron-3 Diarization ONNX (NVIDIA, via the parakeet-rs model zoo), Silero VAD (MIT, via sherpa-onnx), and optionally whisper.cpp large-v3-turbo (MIT). The OpenDialogue code itself is MIT — see [LICENSE](LICENSE).
+Models are fetched by the installer from their public hosts under their own
+licenses: Parakeet TDT int8 and Nemotron-3 diarization (NVIDIA), Silero VAD
+(MIT, via sherpa-onnx), and optionally Whisper large-v3-turbo (MIT).
+OpenDialogue itself is MIT licensed — see [LICENSE](LICENSE).
 
 ## Status
 
-Linux/GNOME today. The capture layer is PipeWire-specific; macOS and Windows ports would need new capture backends (CoreAudio/WASAPI) behind `src/audio.rs`. Contributions welcome.
+Linux today. macOS and Windows would need new audio capture backends.
+Contributions welcome.
+
+---
+
+Built by [Stepwise Studio](https://github.com/Stepwise-Studio) · [Website](https://opendialogue.stepwise.studio)

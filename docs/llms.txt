@@ -1,0 +1,48 @@
+# OpenDialogue
+
+> Open-source, fully offline meeting transcription for Linux. OpenDialogue records your microphone and system audio, transcribes speech on your own computer with speaker diarization, and keeps a searchable local library of meetings — no cloud, no account, no bot joins your calls. MIT licensed, by Stepwise Studio.
+
+Base URL: https://opendialogue.stepwise.studio/
+
+## What it is
+
+OpenDialogue is a desktop app for Linux (Rust + GPUI) that records meetings locally and turns them into searchable, diarized text on the machine itself. After a one-time install that downloads the speech models, the app makes no network calls and works entirely offline.
+
+Key facts:
+
+- Platform: Linux desktop with PipeWire (`pw-record`, `wpctl`); the recording capsule pill needs GNOME Shell 50, the app itself runs on any desktop.
+- Capture: microphone and system audio as two channels; no virtual cables, no meeting bot.
+- Transcription: on-device. Parakeet TDT int8 (CPU) by default, optional Whisper fallback; Nemotron diarization labels other participants by voice; Silero VAD (energy VAD fallback).
+- Recording capsule: a small floating GNOME pill shows recording is happening, with a live waveform, timer, pause and stop.
+- Start recording anywhere with the Super+M shortcut (configurable). A meeting watcher can detect meeting apps starting.
+- Library: SQLite store on disk with fast search, speaker renaming and avatars, highlights and bold formatting while reviewing, and one-click Markdown export.
+- Privacy: no accounts, no telemetry, no network calls in the app itself. Recordings, transcripts and models live in `~/.local/share/opendialogue/`; deleting that folder removes them all.
+- Sizes: app download about 29 MB; speech models about 1 GB, downloaded once during install and checksum-verified.
+- Current release: 0.1.0 (`opendialogue-0.1.0-linux-x86_64.tar.gz`, Linux x86_64).
+- License: MIT (the OpenDialogue code; downloaded models remain under their own upstream licenses).
+
+## Install
+
+One command installs the app, the GNOME capsule pill and the speech models:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Stepwise-Studio/opendialogue/main/packaging/install.sh | sh
+```
+
+After installing, log out and back in once so GNOME picks up the floating recording pill. Then open OpenDialogue from your app grid (or run `opendialogue` in a terminal) and press Super+M anywhere to start recording. The installer checks that your system has the audio tools Linux needs to record sound and tells you clearly if one is missing. Release tarballs can also be installed manually: extract, then run `./install.sh` (flags include `--with-whisper`, `--skip-models`, `--models-only`).
+
+## FAQ highlights
+
+- What do I need to get started? A Linux computer and the installer above. It sets up the app, the recording pill and the speech models in one go, and checks for the required audio tools.
+- How do I start it after installing? Log out and back in once after installing, so GNOME picks up the pill. Then open OpenDialogue and press Super+M anywhere to start recording.
+- Does it work offline? Yes. After the one-time setup, when the speech models have downloaded, everything runs on your computer. No account, and no internet connection needed.
+- Where do recordings live? In `~/.local/share/opendialogue/` — recordings, transcripts and downloaded speech models together. Delete that folder to remove them all.
+
+## Links
+
+- [OpenDialogue website](https://opendialogue.stepwise.studio/): product page with screenshots, feature tour and install command
+- [GitHub repository](https://github.com/Stepwise-Studio/opendialogue): source code
+- [Releases](https://github.com/Stepwise-Studio/opendialogue/releases/latest): latest release tarball and checksums
+- [README](https://github.com/Stepwise-Studio/opendialogue/blob/main/README.md): features, build-from-source instructions, environment variables
+- [LICENSE](https://github.com/Stepwise-Studio/opendialogue/blob/main/LICENSE): MIT license text
+- [Stepwise Studio on GitHub](https://github.com/Stepwise-Studio): the publishing organization
