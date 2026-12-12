@@ -107,6 +107,24 @@ check_deps() {
     fi
 }
 
+# Standalone mode (curl .../install.sh | sh): no binaries next to this script,
+# so fetch the latest release tarball, extract it, and re-run its installer.
+if [ "$MODELS_ONLY" = 0 ] && { [ ! -x "$HERE/opendialogue" ] || [ ! -x "$HERE/opendialogue-watcher" ]; }; then
+    ASSET_URL=$(curl -fsSL "https://api.github.com/repos/Stepwise-Studio/opendialogue/releases/latest" \
+        | sed -n 's/.*"browser_download_url": *"\(https:[^"]*\.tar\.gz\)".*/\1/p' | head -n 1)
+    [ -n "$ASSET_URL" ] || ASSET_URL="https://github.com/Stepwise-Studio/opendialogue/releases/latest/download/opendialogue-0.1.0-linux-x86_64.tar.gz"
+    TMPDIR_OD=$(mktemp -d)
+    echo "Downloading OpenDialogue to a temporary folder ..."
+    curl -fL --progress-bar -o "$TMPDIR_OD/release.tar.gz" "$ASSET_URL"
+    tar xzf "$TMPDIR_OD/release.tar.gz" -C "$TMPDIR_OD"
+    EXTRACTED=$(find "$TMPDIR_OD" -maxdepth 3 -name install.sh | head -n 1)
+    [ -n "$EXTRACTED" ] || { echo "error: could not find install.sh in the downloaded release." >&2; rm -rf "$TMPDIR_OD"; exit 1; }
+    status=0
+    "$EXTRACTED" "$@" || status=$?
+    rm -rf "$TMPDIR_OD"
+    exit "$status"
+fi
+
 if [ "$MODELS_ONLY" = 1 ]; then
     install_models
 else
