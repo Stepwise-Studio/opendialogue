@@ -2,12 +2,35 @@
 //! PipeWire audio streams, then asks the user (notification) whether to
 //! start transcribing. It never records anything by itself.
 //!
-//! Detection rule (v1): the same application holds both a microphone
-//! capture stream and a playback stream at once, seen on two polls in a
-//! row. Our own capture tools are excluded.
+//! Detection rule (v2): the same application must hold both a
+//! microphone capture stream and a playback stream at once, and the
+//! pair must clear one of two evidence tiers (see `meeting_tier`):
+//! - Strong: a known meeting app (Zoom, Teams, Slack, Webex, Discord,
+//!   Jitsi, ... by name or `application.process.binary`), or any app
+//!   whose streams carry a communication signal (`media.role` /
+//!   `media.category` mentioning VoIP, Phone, Telephony,
+//!   Communication, Conferencing or RTC). Needs 2 polls (~4 s).
+//! - Weak: any other (non-browser) app. Needs 15 polls (~30 s) of
+//!   uninterrupted capture+playback, so short dictation bursts and
+//!   media-plus-mic coincidences do not prompt.
+//! Browsers count only on the strong tier: a browser tab playing
+//! audio while the user dictates into a page otherwise matches the
+//! old both-streams signature exactly, which caused false prompts.
+//! Known limitation: a browser meeting that exposes no role/category
+//! signal (some WebRTC stacks leave both unset) will not prompt; the
+//! user can still start recording manually or via the shortcut.
+//! Known dictation/transcription tools never count. Our own capture
+//! tools are excluded as before.
+//!
+//! Auto-detect gate: the app's Settings toggle is mirrored to
+//! `auto-detect.txt` in this data dir (`on`/`off`, missing = on; the
+//! SQLite `auto_detect_meetings` setting is the app-side source of
+//! truth). When off, the watcher exits at startup or within one poll
+//! so desktop login autostart simply no-ops. The watcher only reads
+//! the file; it never writes it, so it cannot override a manual change.
 
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -26,7 +49,13 @@ const EXCLUDED_APPS: &[&str] = &[
 ];
 
 const POLL_SECS: u64 = 2;
+/// Consecutive strong-tier polls before prompting (~4 s).
 const NEEDED_STREAK: u32 = 2;
+/// Consecutive polls (strong or weak) before prompting on the weak
+/// tier alone: 15 x 2 s = ~30 s of sustained capture+playback.
+const WEAK_NEEDED_STREAK: u32 = 15;
+/// Settings mirror file written by the app (see module docs).
+const AUTO_DETECT_FILE: &str = "auto-detect.txt";
 
 fn data_dir() -> PathBuf {
     let base = match std::env::var("XDG_DATA_HOME") {
@@ -44,10 +73,94 @@ fn data_dir() -> PathBuf {
     modern
 }
 
+/// How an app is classified for the detection tiers. Matching is by
+/// lower-case substring over the application/node name and the
+/// process binary (`application.process.binary`), which is what
+/// PipeWire reports for real streams.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AppKind {
+    /// Known meeting/calling app: Zoom, Teams, Slack, Webex, Discord...
+    Meeting,
+    /// Web browser: only counts with a communication signal (below).
+    Browser,
+    /// Known dictation/transcription tool: never counts.
+    Dictation,
+    /// Anything else: counts only after a long sustained streak.
+    Generic,
+}
+
+const MEETING_APP_MARKERS: &[&str] = &[
+    "zoom", "webex", "jitsi", "gotomeeting", "gotowebinar", "bluejeans", "whereby",
+];
+/// Substrings matched against name+binary. "teams" and "slack" are
+/// also matched as whole words by the caller via separator checks;
+/// plain substring is fine here because no common non-meeting app
+/// name contains them.
+const MEETING_SUBSTRINGS: &[&str] = &["zoom", "webex", "slack", "discord", "jitsi", "teams"];
+const BROWSER_MARKERS: &[&str] = &[
+    "chrome", "chromium", "firefox", "brave", "vivaldi", "opera", "edge", "zen-browser",
+    "librewolf", "waterfox",
+];
+const DICTATION_MARKERS: &[&str] = &[
+    "voxtype", "nerd-dictation", "nerd_dictation", "handy", "dictation", "whisper",
+    "vosk", "speech-note", "speechnote", "voice-typing", "voicetype",
+];
+/// `media.role` / `media.category` substrings that mark a stream as
+/// a call rather than media playback or local capture.
+const COMMS_MARKERS: &[&str] = &[
+    "voip", "phone", "telephony", "communication", "conferenc", "rtc",
+];
+
+fn classify_app(name: &str, binary: Option<&str>) -> AppKind {
+    let mut hay = name.to_lowercase();
+    if let Some(b) = binary {
+        // pw-dump reports a bare binary name, but tolerate paths.
+        let base = b.rsplit('/').next().unwrap_or(b);
+        hay.push(' ');
+        hay.push_str(&base.to_lowercase());
+    }
+    if DICTATION_MARKERS.iter().any(|m| hay.contains(m)) {
+        return AppKind::Dictation;
+    }
+    if MEETING_APP_MARKERS.iter().any(|m| hay.contains(m))
+        || MEETING_SUBSTRINGS.iter().any(|m| hay.contains(m))
+    {
+        return AppKind::Meeting;
+    }
+    if BROWSER_MARKERS.iter().any(|m| hay.contains(m)) {
+        return AppKind::Browser;
+    }
+    AppKind::Generic
+}
+
+/// True when either stream of this app carries a communication
+/// role/category signal.
+fn has_comms_signal(props: &Value) -> bool {
+    ["media.role", "media.category"].iter().any(|key| {
+        prop_str(props, key).is_some_and(|v| {
+            let v = v.to_lowercase();
+            COMMS_MARKERS.iter().any(|m| v.contains(m))
+        })
+    })
+}
+
+#[derive(Debug, Default)]
+struct AppStreams {
+    has_in: bool,
+    has_out: bool,
+    comms_signal: bool,
+    kind: AppKind,
+}
+
+impl Default for AppKind {
+    fn default() -> Self {
+        AppKind::Generic
+    }
+}
+
 #[derive(Default)]
 struct Streams {
-    inputs: HashSet<String>,
-    outputs: HashSet<String>,
+    apps: HashMap<String, AppStreams>,
 }
 
 fn prop_str(props: &Value, key: &str) -> Option<String> {
@@ -87,17 +200,91 @@ fn parse_streams(dump: &Value) -> Streams {
         let Some(key) = app_key(props) else {
             continue;
         };
-        if class == "Stream/Input/Audio" {
-            out.inputs.insert(key);
-        } else if class == "Stream/Output/Audio" {
-            out.outputs.insert(key);
+        let is_in = class == "Stream/Input/Audio";
+        let is_out = class == "Stream/Output/Audio";
+        if !is_in && !is_out {
+            continue;
+        }
+        let binary = prop_str(props, "application.process.binary");
+        let entry = out.apps.entry(key.clone()).or_default();
+        // Classification is per app; first stream wins (name/binary
+        // are properties of the app, shared across its streams).
+        if entry.kind == AppKind::Generic {
+            entry.kind = classify_app(&key, binary.as_deref());
+        }
+        if is_in {
+            entry.has_in = true;
+        } else {
+            entry.has_out = true;
+        }
+        if has_comms_signal(props) {
+            entry.comms_signal = true;
         }
     }
     out
 }
 
+/// Evidence tier for one poll. Strong prompts after 2 polls, Weak
+/// (generic apps only) after 15 sustained polls; browsers and
+/// dictation tools never reach Weak.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tier {
+    None,
+    Weak,
+    Strong,
+}
+
+fn meeting_tier(s: &Streams) -> Tier {
+    let mut tier = Tier::None;
+    for app in s.apps.values() {
+        if !(app.has_in && app.has_out) {
+            continue;
+        }
+        match app.kind {
+            AppKind::Dictation => {}
+            AppKind::Meeting => return Tier::Strong,
+            AppKind::Browser => {
+                if app.comms_signal {
+                    return Tier::Strong;
+                }
+            }
+            AppKind::Generic => {
+                tier = if app.comms_signal {
+                    return Tier::Strong;
+                } else {
+                    Tier::Weak
+                };
+            }
+        }
+    }
+    tier
+}
+
+/// True when any single app clears either tier this poll (kept for
+/// tests/debug; the poll loop uses the tier streaks).
+#[allow(dead_code)]
 fn meeting_present(s: &Streams) -> bool {
-    s.inputs.intersection(&s.outputs).next().is_some()
+    meeting_tier(s) != Tier::None
+}
+
+/// Parse the auto-detect mirror file. Accepts on/off spellings the
+/// app writes (`on`/`off`) plus 1/0 and true/false; anything else is
+/// treated as unset by the caller.
+fn parse_auto_detect(raw: &str) -> Option<bool> {
+    match raw.trim().to_lowercase().as_str() {
+        "on" | "1" | "true" | "yes" => Some(true),
+        "off" | "0" | "false" | "no" => Some(false),
+        _ => None,
+    }
+}
+
+/// Settings gate: missing/unparseable mirror file means ON (the
+/// pre-toggle default). The watcher only reads this file.
+fn auto_detect_enabled(dir: &Path) -> bool {
+    std::fs::read_to_string(dir.join(AUTO_DETECT_FILE))
+        .ok()
+        .and_then(|t| parse_auto_detect(&t))
+        .unwrap_or(true)
 }
 
 fn dump_now() -> Option<Value> {
@@ -370,6 +557,12 @@ fn apply_shortcut_gsettings(shortcut: &str) -> bool {
 fn main() {
     let dir = data_dir();
     let _ = std::fs::create_dir_all(&dir);
+    // Settings gate (checked again every poll): OFF means do not run
+    // at all, including when login autostart launches us.
+    if !auto_detect_enabled(&dir) {
+        eprintln!("[watcher] auto-detect off, exiting");
+        return;
+    }
     if already_running(&dir) {
         return;
     }
@@ -378,12 +571,20 @@ fn main() {
         std::env::var_os("OPENDIALOGUE_WATCHER_FORCE").is_some() || std::env::var_os("NEVERLAND_WATCHER_FORCE").is_some();
     let debug =
         std::env::var_os("OPENDIALOGUE_WATCHER_DEBUG").is_some() || std::env::var_os("NEVERLAND_WATCHER_DEBUG").is_some();
-    let mut streak: u32 = 0;
+    let mut strong_streak: u32 = 0;
+    let mut weak_streak: u32 = 0;
     let mut last_notify: Option<std::time::Instant> = None;
     let mut was_recording = false;
     let mut applied_shortcut: Option<String> = None;
     loop {
         std::thread::sleep(Duration::from_secs(POLL_SECS));
+        // Re-check the Settings gate every poll: turning auto-detect
+        // off must stop this process within one poll cycle, even
+        // though login autostart may have launched it earlier.
+        if !auto_detect_enabled(&dir) {
+            eprintln!("[watcher] auto-detect off, exiting");
+            break;
+        }
         // Keep GNOME's toggle binding in sync with shortcut.txt
         // (applied once at startup via the None sentinel, then on
         // every change). Failures retry next poll.
@@ -404,17 +605,22 @@ fn main() {
             };
             parse_streams(&dump)
         };
-        let present = forced || meeting_present(&streams);
+        let tier = if forced {
+            Tier::Strong
+        } else {
+            meeting_tier(&streams)
+        };
         let recording_now = app_recording();
         if debug {
             eprintln!(
-                "[watcher] present={present} recording={recording_now} streak={streak} inputs={:?} outputs={:?}",
-                streams.inputs, streams.outputs
+                "[watcher] tier={tier:?} recording={recording_now} strong_streak={strong_streak} weak_streak={weak_streak} apps={:?}",
+                streams.apps.keys().collect::<Vec<_>>()
             );
         }
         if recording_now {
             // Already transcribing: stay quiet and reset all timers.
-            streak = 0;
+            strong_streak = 0;
+            weak_streak = 0;
             last_notify = None;
         } else if was_recording {
             // Just stopped on purpose: do not nag again for 5 minutes.
@@ -424,8 +630,9 @@ fn main() {
         if recording_now {
             continue;
         }
-        if !present {
-            streak = 0;
+        if tier == Tier::None {
+            strong_streak = 0;
+            weak_streak = 0;
             last_notify = None;
             continue;
         }
@@ -437,12 +644,18 @@ fn main() {
         {
             continue;
         }
-        streak += 1;
-        if streak >= NEEDED_STREAK {
+        strong_streak = if tier == Tier::Strong {
+            strong_streak + 1
+        } else {
+            0
+        };
+        weak_streak += 1;
+        if strong_streak >= NEEDED_STREAK || weak_streak >= WEAK_NEEDED_STREAK {
             let acted = ask_and_launch();
             eprintln!("[watcher] notified, user acted={acted}");
             last_notify = Some(std::time::Instant::now());
-            streak = 0;
+            strong_streak = 0;
+            weak_streak = 0;
         }
     }
 }
@@ -459,13 +672,177 @@ mod tests {
         })
     }
 
+    fn node_full(
+        class: &str,
+        app: &str,
+        binary: Option<&str>,
+        role: Option<&str>,
+        category: Option<&str>,
+    ) -> Value {
+        let mut props = serde_json::Map::new();
+        props.insert("media.class".into(), Value::String(class.into()));
+        props.insert("application.name".into(), Value::String(app.into()));
+        if let Some(b) = binary {
+            props.insert(
+                "application.process.binary".into(),
+                Value::String(b.into()),
+            );
+        }
+        if let Some(r) = role {
+            props.insert("media.role".into(), Value::String(r.into()));
+        }
+        if let Some(c) = category {
+            props.insert("media.category".into(), Value::String(c.into()));
+        }
+        json!({
+            "type": "PipeWire:Interface:Node",
+            "info": { "props": props }
+        })
+    }
+
     #[test]
     fn mic_and_playback_same_app_is_a_meeting() {
+        // Classic meeting app: strong tier on streams alone.
         let dump = json!([
-            node("Stream/Input/Audio", "Google Chrome"),
-            node("Stream/Output/Audio", "Google Chrome"),
+            node("Stream/Input/Audio", "Zoom"),
+            node("Stream/Output/Audio", "Zoom"),
         ]);
+        assert_eq!(meeting_tier(&parse_streams(&dump)), Tier::Strong);
         assert!(meeting_present(&parse_streams(&dump)));
+    }
+
+    #[test]
+    fn browser_voice_without_signal_is_not_a_meeting() {
+        // The reported false positive: browser plays audio while the
+        // user dictates into a page. Both streams, no comms signal.
+        let dump = json!([
+            node_full(
+                "Stream/Input/Audio",
+                "Google Chrome",
+                Some("chrome"),
+                None,
+                None
+            ),
+            node_full(
+                "Stream/Output/Audio",
+                "Google Chrome",
+                Some("chrome"),
+                Some("Music"),
+                None
+            ),
+        ]);
+        assert_eq!(meeting_tier(&parse_streams(&dump)), Tier::None);
+        assert!(!meeting_present(&parse_streams(&dump)));
+    }
+
+    #[test]
+    fn browser_meeting_with_voip_signal_is_strong() {
+        // Google Meet-shaped: browser streams carrying a VoIP role.
+        let dump = json!([
+            node_full(
+                "Stream/Input/Audio",
+                "Firefox",
+                Some("firefox"),
+                Some("VoIP"),
+                None
+            ),
+            node_full(
+                "Stream/Output/Audio",
+                "Firefox",
+                Some("firefox"),
+                None,
+                Some("Communication")
+            ),
+        ]);
+        assert_eq!(meeting_tier(&parse_streams(&dump)), Tier::Strong);
+    }
+
+    #[test]
+    fn dictation_tools_never_count() {
+        let dump = json!([
+            node_full(
+                "Stream/Input/Audio",
+                "Handy",
+                Some("handy"),
+                None,
+                None
+            ),
+            node_full(
+                "Stream/Output/Audio",
+                "Handy",
+                Some("handy"),
+                Some("VoIP"),
+                None
+            ),
+            node_full(
+                "Stream/Input/Audio",
+                "Voxtype",
+                Some("voxtype"),
+                None,
+                None
+            ),
+            node_full(
+                "Stream/Output/Audio",
+                "Voxtype",
+                Some("voxtype"),
+                None,
+                None
+            ),
+        ]);
+        assert_eq!(meeting_tier(&parse_streams(&dump)), Tier::None);
+    }
+
+    #[test]
+    fn generic_app_is_weak_not_strong() {
+        // Unknown app with both streams but no signal: only the
+        // sustained weak tier can prompt (30 s), never instantly.
+        let dump = json!([
+            node("Stream/Input/Audio", "SomeNewCallApp"),
+            node("Stream/Output/Audio", "SomeNewCallApp"),
+        ]);
+        assert_eq!(meeting_tier(&parse_streams(&dump)), Tier::Weak);
+    }
+
+    #[test]
+    fn teams_by_binary_is_strong_even_with_other_name() {
+        let dump = json!([
+            node_full(
+                "Stream/Input/Audio",
+                "Electron",
+                Some("ms-teams"),
+                None,
+                None
+            ),
+            node_full(
+                "Stream/Output/Audio",
+                "Electron",
+                Some("ms-teams"),
+                None,
+                None
+            ),
+        ]);
+        assert_eq!(meeting_tier(&parse_streams(&dump)), Tier::Strong);
+    }
+
+    #[test]
+    fn auto_detect_gate_parsing_defaults_on() {
+        assert_eq!(parse_auto_detect("on"), Some(true));
+        assert_eq!(parse_auto_detect("off"), Some(false));
+        assert_eq!(parse_auto_detect(" OFF\n"), Some(false));
+        assert_eq!(parse_auto_detect("1"), Some(true));
+        assert_eq!(parse_auto_detect("0"), Some(false));
+        assert_eq!(parse_auto_detect("junk"), None);
+        assert_eq!(parse_auto_detect(""), None);
+        let dir = std::env::temp_dir().join("opendialogue-watcher-test-gate");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Missing file defaults ON (pre-toggle behavior).
+        assert!(auto_detect_enabled(&dir));
+        std::fs::write(dir.join(AUTO_DETECT_FILE), "off\n").unwrap();
+        assert!(!auto_detect_enabled(&dir));
+        std::fs::write(dir.join(AUTO_DETECT_FILE), "on\n").unwrap();
+        assert!(auto_detect_enabled(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

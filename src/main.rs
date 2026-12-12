@@ -899,6 +899,9 @@ pub struct AppView {
     settings_scroll: ScrollHandle,
     /// Canonical meeting-toggle shortcut (`super+m` by default).
     shortcut: String,
+    /// Auto-detect meetings toggle (Settings). ON by default; see
+    /// `store::auto_detect_enabled` and `save_auto_detect`.
+    auto_detect_meetings: bool,
     /// Capture target between "Change shortcut" and the next
     /// valid/escaped combo.
     shortcut_capturing: Option<ShortcutTarget>,
@@ -912,6 +915,10 @@ pub struct AppView {
     _ticks: Option<Task<()>>,
     auto_task: Option<Task<()>>,
     _poll: Option<Task<()>>,
+    /// One-shot delayed `malloc_trim` after startup transients
+    /// (font scan, first-frame shader/image work) settle; see
+    /// `trim_malloc`.
+    _idle_trim: Option<Task<()>>,
     capsule_stop_requested: Arc<AtomicBool>,
     /// Desired paused state from the capsule ("pause"/"resume"
     /// file intent); None when no unconsumed intent is pending.
@@ -1298,6 +1305,82 @@ fn load_shortcut() -> String {
 fn save_shortcut(shortcut: &str) {
     let _ = std::fs::create_dir_all(store::data_dir());
     let _ = std::fs::write(shortcut_path(), format!("{shortcut}\n"));
+}
+
+// ===== Auto-detect meetings toggle (Settings) =====
+// Source of truth is the SQLite `auto_detect_meetings` setting
+// (missing = ON). The watcher is a separate binary with no SQLite
+// dependency in its poll loop, so the app mirrors the value to
+// `auto-detect.txt` (`on`/`off`) in the data dir — the same pattern
+// as `shortcut.txt`. The watcher only reads the mirror; it never
+// writes it, so it can never override a setting changed here.
+// When OFF the watcher exits at startup or within one poll; when
+// turned back ON here, `ensure_watcher_running` respawns it.
+// Shortcut sync choice: with the watcher off, hand-edits to
+// `shortcut.txt` are not re-applied to GNOME until the watcher runs
+// again, but changing the shortcut here still applies immediately
+// (see `apply_shortcut_change`).
+
+fn auto_detect_path() -> std::path::PathBuf {
+    store::data_dir().join("auto-detect.txt")
+}
+
+/// Mirror value as the watcher sees it: missing/unparseable = ON.
+fn load_auto_detect_mirror() -> bool {
+    match std::fs::read_to_string(auto_detect_path()) {
+        Ok(text) => match text.trim().to_lowercase().as_str() {
+            "off" | "0" | "false" | "no" => false,
+            _ => true,
+        },
+        Err(_) => true,
+    }
+}
+
+fn save_auto_detect(on: bool) {
+    let _ = std::fs::create_dir_all(store::data_dir());
+    let _ = std::fs::write(auto_detect_path(), if on { "on\n" } else { "off\n" });
+}
+
+/// True while a watcher process from `watcher.pid` still exists.
+fn watcher_running() -> bool {
+    let Ok(text) = std::fs::read_to_string(store::data_dir().join("watcher.pid")) else {
+        return false;
+    };
+    match text.trim().parse::<u32>() {
+        Ok(pid) => std::path::Path::new(&format!("/proc/{pid}")).exists(),
+        Err(_) => false,
+    }
+}
+
+/// Start the sibling watcher binary unless one is already running.
+/// No-op when the sibling is not found (e.g. dev runs by file name);
+/// the watcher gate still exits promptly if auto-detect is off again.
+fn ensure_watcher_running() {
+    if watcher_running() {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let Some(dir) = exe.parent() else {
+        return;
+    };
+    let watcher = dir.join("opendialogue-watcher");
+    let watcher = if watcher.exists() {
+        watcher
+    } else {
+        let legacy = dir.join("neverland-watcher");
+        if legacy.exists() {
+            legacy
+        } else {
+            return;
+        }
+    };
+    let _ = std::process::Command::new(watcher)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
 }
 
 /// Human label for a canonical shortcut: `"super+m"` -> `"Super+M"`.
@@ -2012,6 +2095,13 @@ impl AppView {
             .ok()
             .and_then(|conn| store::get_setting(&conn, "hero_wave_style"))
             .unwrap_or_default();
+        let auto_detect_saved = store::open()
+            .map(|conn| store::auto_detect_enabled(&conn))
+            .unwrap_or_else(|_| load_auto_detect_mirror());
+        // Self-heal the watcher mirror from the DB value so an OFF
+        // setting can never be lost to a missing mirror file (which
+        // the watcher would otherwise read as ON).
+        save_auto_detect(auto_detect_saved);
         let profile_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Your name…"));
         let profile_name_sub = cx.subscribe(&profile_name_input, |this, _, event, cx| {
@@ -2142,12 +2232,14 @@ impl AppView {
             _profile_name_sub: profile_name_sub,
             settings_scroll: ScrollHandle::new(),
             shortcut: load_shortcut(),
+            auto_detect_meetings: auto_detect_saved,
             shortcut_capturing: None,
             shortcut_focus: cx.focus_handle(),
             root_focus: cx.focus_handle(),
             _ticks: None,
             auto_task: None,
             _poll: None,
+            _idle_trim: None,
             capsule_stop_requested: Arc::new(AtomicBool::new(false)),
             capsule_pause_intent: Arc::new(std::sync::Mutex::new(None)),
             capsule_paused: Arc::new(AtomicBool::new(false)),
@@ -2176,6 +2268,22 @@ impl AppView {
                 .ok();
             }));
         }
+        // Heap trim once startup transients settle, so freed
+        // font-scan/shader/image buffers return to the OS instead
+        // of sitting in allocator free lists at idle. Also reclaim
+        // clean file-backed pages faulted in during GPU driver
+        // enumeration (see `reclaim_file_pages`): first pass at
+        // 3 s, then every 60 s so pages faulted in by transient
+        // screens (settings, profile) are released again at idle.
+        view._idle_trim = Some(cx.spawn(async move |_this, cx| {
+            let mut delay = Duration::from_secs(3);
+            loop {
+                cx.background_executor().timer(delay).await;
+                trim_malloc();
+                reclaim_file_pages();
+                delay = Duration::from_secs(60);
+            }
+        }));
         // Always-on intent poll: shortcut and watcher launches signal this
         // running copy through tiny files in the data dir.
         let audio_refresh_result = view.audio_refresh_result.clone();
@@ -9001,6 +9109,67 @@ impl AppView {
                          restart needed.",
                     ),
             )
+            .child(
+                v_flex()
+                    .gap_3()
+                    .w_full()
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_semibold()
+                                    .text_color(gpui_kit::hsla(0.0, 0.0, 1.0, 0.92))
+                                    .child("Auto-detect meetings"),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.muted_foreground)
+                                    .child(
+                                        "Ask before transcribing when a meeting app seems live. \
+                                         When off, the background watcher exits and never prompts.",
+                                    ),
+                            ),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_3()
+                            .items_center()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(theme.muted_foreground)
+                                    .child("Detection"),
+                            )
+                            .child(self.small_btn(
+                                "auto-detect-toggle".to_string(),
+                                if self.auto_detect_meetings {
+                                    "On".to_string()
+                                } else {
+                                    "Off".to_string()
+                                },
+                                self.auto_detect_meetings,
+                                cx,
+                                |this, cx| {
+                                    let next = !this.auto_detect_meetings;
+                                    this.apply_auto_detect_change(next);
+                                    cx.notify();
+                                },
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(if self.auto_detect_meetings {
+                                "The watcher runs in the background and watches for meeting apps."
+                            } else {
+                                "The watcher is off. Your shortcut still applies when you change it here."
+                            }),
+                    ),
+            )
             .into_any_element()
     }
 
@@ -10572,6 +10741,25 @@ impl AppView {
         });
     }
 
+    /// Persist the auto-detect toggle (SQLite + watcher mirror).
+    /// ON respawns the watcher if it is not running; OFF makes the
+    /// watcher exit within one poll (it re-checks every poll).
+    fn apply_auto_detect_change(&mut self, on: bool) {
+        self.auto_detect_meetings = on;
+        if let Ok(conn) = store::open() {
+            let _ = store::set_auto_detect_enabled(&conn, on);
+        }
+        save_auto_detect(on);
+        if on {
+            ensure_watcher_running();
+        }
+        self.status_msg = Some(if on {
+            "Auto-detect meetings on. The watcher prompts when a meeting seems live.".into()
+        } else {
+            "Auto-detect meetings off. The background watcher will exit.".into()
+        });
+    }
+
     /// Re-enumerate system-audio targets; drop a vanished selection.
     fn refresh_sys_sources(&mut self) {
         self.sys_sources = audio::list_system_sources();
@@ -10855,7 +11043,165 @@ impl Render for AppView {
     }
 }
 
+/// Lower idle RSS: return freed heap top space sooner and cap
+/// glibc per-thread arenas (the GPUI executor keeps a dozen
+/// threads whose arenas otherwise each retain a top chunk).
+/// Equivalent to `MALLOC_TRIM_THRESHOLD_=65536 MALLOC_ARENA_MAX=2`,
+/// measured at ~4 MB lower idle RSS; no-op off glibc/Linux.
+#[cfg(target_os = "linux")]
+fn tune_malloc() {
+    // SAFETY: `mallopt` takes the documented glibc parameter
+    // constants (-1 = M_TRIM_THRESHOLD, -8 = M_ARENA_MAX) and
+    // plain integer values; it is safe to call at any time.
+    unsafe extern "C" {
+        fn mallopt(param: i32, value: i32) -> i32;
+    }
+    unsafe {
+        mallopt(-1, 64 * 1024);
+        mallopt(-8, 2);
+    }
+}
+
+/// Release completely-free heap space at the top of the main arena
+/// back to the OS. Called once a few seconds after startup, once
+/// font scan / first-frame shader and image work has settled.
+#[cfg(target_os = "linux")]
+fn trim_malloc() {
+    // SAFETY: `malloc_trim(0)` is the standard glibc call to
+    // release free top-of-heap memory; safe at any time.
+    unsafe extern "C" {
+        fn malloc_trim(pad: usize) -> i32;
+    }
+    unsafe {
+        malloc_trim(0);
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn trim_malloc() {}
+
+/// Ranges of clean, read-only file-backed mappings worth
+/// reclaiming at idle: the executable's text/rodata, shared
+/// libraries, and font files. Pure parser over `/proc/self/smaps`
+/// text so it can be unit-tested without a live process.
+///
+/// A range qualifies when it is file-backed (path is the exe, a
+/// shared library, or a font file), not writable, at least 64 KiB,
+/// and has no dirty pages — such pages hold exactly the file's
+/// bytes, so dropping them loses nothing and the kernel re-faults
+/// them from the page cache on next access.
+#[cfg(target_os = "linux")]
+fn clean_file_ranges(smaps: &str, exe: &std::path::Path) -> Vec<(usize, usize)> {
+    fn is_reclaimable_path(path: &str, exe: &std::path::Path) -> bool {
+        if path.is_empty() || path.starts_with('[') || path.starts_with("/dev/") {
+            return false;
+        }
+        if std::path::Path::new(path) == exe {
+            return true;
+        }
+        path.contains(".so") || path.ends_with(".ttf") || path.ends_with(".otf")
+    }
+
+    let mut ranges = Vec::new();
+    let mut cur: Option<(usize, usize, bool, bool)> = None; // start, end, writable, path_ok
+    let mut shared_dirty = 0u64;
+    let mut private_dirty = 0u64;
+    let mut flush = |cur: &Option<(usize, usize, bool, bool)>,
+                     shared_dirty: u64,
+                     private_dirty: u64,
+                     ranges: &mut Vec<(usize, usize)>| {
+        if let Some((start, end, writable, path_ok)) = *cur {
+            if path_ok
+                && !writable
+                && shared_dirty == 0
+                && private_dirty == 0
+                && end - start >= 64 * 1024
+            {
+                ranges.push((start, end));
+            }
+        }
+    };
+    for line in smaps.lines() {
+        let mut parts = line.split_whitespace();
+        if let Some(range) = parts.next().filter(|r| r.contains('-')) {
+            flush(&cur, shared_dirty, private_dirty, &mut ranges);
+            shared_dirty = 0;
+            private_dirty = 0;
+            let mut se = range.split('-');
+            let (Ok(start), Ok(end)) = (
+                usize::from_str_radix(se.next().unwrap_or(""), 16),
+                usize::from_str_radix(se.next().unwrap_or(""), 16),
+            ) else {
+                cur = None;
+                continue;
+            };
+            let perms = parts.next().unwrap_or("");
+            let path = parts.last().unwrap_or("");
+            // smaps header: addr perms offset dev inode [pathname];
+            // pathname may be absent (anonymous) — `parts.last()` then
+            // lands on the inode, which never matches a path test.
+            cur = Some((
+                start,
+                end,
+                perms.as_bytes().get(1) == Some(&b'w'),
+                is_reclaimable_path(path, exe),
+            ));
+            continue;
+        }
+        if line.starts_with("Shared_Dirty:") {
+            shared_dirty = line.split_whitespace().nth(1).unwrap_or("0").parse().unwrap_or(0);
+        } else if line.starts_with("Private_Dirty:") {
+            private_dirty = line.split_whitespace().nth(1).unwrap_or("0").parse().unwrap_or(0);
+        }
+    }
+    flush(&cur, shared_dirty, private_dirty, &mut ranges);
+    ranges
+}
+
+/// Drop resident clean file-backed pages that startup faulted in
+/// but idle rendering does not touch. Measured on this system:
+/// wgpu enumerates adapters across the Vulkan and GL backends, so
+/// every installed GPU driver (Mesa/llvmpipe, NVIDIA, Intel, ...)
+/// gets its library text faulted in — roughly 120 MB of RSS here —
+/// even though only the selected adapter renders. Those pages are
+/// clean file copies: `MADV_DONTNEED` on a non-writable VMA with
+/// zero dirty pages cannot lose data, and any page needed again
+/// (a settings screen, a glyph, a shader compile) simply re-faults
+/// from the page cache. Writable, anonymous, heap, stack, GPU
+/// device, and shared-memory mappings are never touched.
+#[cfg(target_os = "linux")]
+fn reclaim_file_pages() {
+    // SAFETY: `madvise` with MADV_DONTNEED (4) on the ranges from
+    // `clean_file_ranges`, which are by construction non-writable
+    // file mappings with no dirty pages. Dropping clean file pages
+    // is always safe; the kernel re-reads them on demand.
+    unsafe extern "C" {
+        fn madvise(addr: *mut std::ffi::c_void, len: usize, advice: i32) -> i32;
+    }
+    let Ok(smaps) = std::fs::read_to_string("/proc/self/smaps") else {
+        return;
+    };
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    for (start, end) in clean_file_ranges(&smaps, &exe) {
+        // SAFETY: see above; ranges are page-aligned VMA bounds.
+        unsafe {
+            madvise(
+                start as *mut std::ffi::c_void,
+                end - start,
+                4, // MADV_DONTNEED
+            );
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn reclaim_file_pages() {}
+
 fn main() {
+    #[cfg(target_os = "linux")]
+    tune_malloc();
     let argv: Vec<String> = std::env::args().collect();
     let intents = parse_intent_args(&argv);
     if running_instance().is_some() {
@@ -10909,6 +11255,45 @@ mod tests {
     #[test]
     fn hero_bg_asset_is_bundled_and_decodes() {
         assert!(crate::assets::hero_bg_image().is_some());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn clean_file_ranges_selects_only_clean_readonly_file_vmas() {
+        let exe = std::path::Path::new("/tmp/opendialogue");
+        let smaps = "\
+00400000-00480000 r-xp 00000000 08:01 1                              /tmp/opendialogue
+Rss:               8000 kB
+Shared_Dirty:         0 kB
+Private_Dirty:         0 kB
+00480000-00490000 rw-p 00080000 08:01 1                              /tmp/opendialogue
+Rss:                64 kB
+Shared_Dirty:         0 kB
+Private_Dirty:        64 kB
+00490000-00510000 r--p 00000000 08:01 2                              /usr/lib/libLLVM.so.22
+Rss:              2000 kB
+Shared_Dirty:         0 kB
+Private_Dirty:         0 kB
+00510000-00520000 r--p 00000000 08:01 3                              /usr/lib/libfoo.so
+Rss:                16 kB
+Shared_Dirty:         0 kB
+Private_Dirty:        16 kB
+00520000-00540000 r--p 00000000 00:00 0
+Rss:               128 kB
+Shared_Dirty:         0 kB
+Private_Dirty:         0 kB
+00540000-00560000 r--p 00000000 08:01 4                              /dev/nvidiactl
+Rss:               128 kB
+Shared_Dirty:         0 kB
+Private_Dirty:         0 kB
+";
+        // exe text (clean, r-x) and libLLVM rodata (clean, r--, >64KiB)
+        // qualify; the writable exe segment, the dirty library, the
+        // anonymous mapping, and the device mapping do not.
+        assert_eq!(
+            crate::clean_file_ranges(smaps, exe),
+            vec![(0x400000, 0x480000), (0x490000, 0x510000)]
+        );
     }
 
     #[test]

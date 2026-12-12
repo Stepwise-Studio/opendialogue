@@ -152,6 +152,36 @@ pub fn set_setting(conn: &Connection, key: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
+/// Settings key for the "Auto-detect meetings" watcher toggle.
+/// Stored value is `1` (on) or `0` (off); a missing key means ON,
+/// preserving pre-toggle behavior. The app also mirrors this to
+/// `auto-detect.txt` in the data dir for the watcher binary, which
+/// reads the file instead of opening SQLite on every poll.
+pub const AUTO_DETECT_SETTING: &str = "auto_detect_meetings";
+
+/// Parse a stored boolean setting. Recognizes `1`/`true`/`on` and
+/// `0`/`false`/`off` (case-insensitive); anything else, including a
+/// missing key, yields `default`.
+pub fn parse_flag(value: Option<&str>, default: bool) -> bool {
+    match value.map(|v| v.trim().to_lowercase()) {
+        Some(v) if v == "1" || v == "true" || v == "on" || v == "yes" => true,
+        Some(v) if v == "0" || v == "false" || v == "off" || v == "no" => false,
+        _ => default,
+    }
+}
+
+/// The auto-detect toggle: ON unless explicitly stored off.
+pub fn auto_detect_enabled(conn: &Connection) -> bool {
+    parse_flag(get_setting(conn, AUTO_DETECT_SETTING).as_deref(), true)
+}
+
+/// Persist the auto-detect toggle. Always writes an explicit
+/// `1`/`0` (never deletes), so OFF survives even though a missing
+/// key would mean ON.
+pub fn set_auto_detect_enabled(conn: &Connection, on: bool) -> Result<()> {
+    set_setting(conn, AUTO_DETECT_SETTING, if on { "1" } else { "0" })
+}
+
 /// All app_settings whose key starts with `prefix`.
 pub fn settings_with_prefix(conn: &Connection, prefix: &str) -> Vec<(String, String)> {
     let like = format!("{prefix}%");
@@ -1197,6 +1227,27 @@ mod tests {
         assert_eq!(get_setting(&conn, "profile_name").as_deref(), Some("A. Kumar"));
         set_setting(&conn, "profile_name", "").unwrap();
         assert_eq!(get_setting(&conn, "profile_name"), None);
+    }
+
+    #[test]
+    fn auto_detect_defaults_on_and_persists_off() {
+        let conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+        // Missing key means ON (pre-toggle behavior).
+        assert!(auto_detect_enabled(&conn));
+        assert!(parse_flag(None, true));
+        assert!(!parse_flag(None, false));
+        assert!(parse_flag(Some("1"), false));
+        assert!(parse_flag(Some("TRUE"), false));
+        assert!(!parse_flag(Some("0"), true));
+        assert!(!parse_flag(Some("off"), true));
+        assert!(parse_flag(Some("junk"), true));
+        set_auto_detect_enabled(&conn, false).unwrap();
+        assert_eq!(get_setting(&conn, AUTO_DETECT_SETTING).as_deref(), Some("0"));
+        assert!(!auto_detect_enabled(&conn));
+        set_auto_detect_enabled(&conn, true).unwrap();
+        assert_eq!(get_setting(&conn, AUTO_DETECT_SETTING).as_deref(), Some("1"));
+        assert!(auto_detect_enabled(&conn));
     }
 
     #[test]

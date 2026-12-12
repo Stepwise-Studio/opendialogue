@@ -112,7 +112,7 @@ check_deps() {
 if [ "$MODELS_ONLY" = 0 ] && { [ ! -x "$HERE/opendialogue" ] || [ ! -x "$HERE/opendialogue-watcher" ]; }; then
     ASSET_URL=$(curl -fsSL "https://api.github.com/repos/Stepwise-Studio/opendialogue/releases/latest" \
         | sed -n 's/.*"browser_download_url": *"\(https:[^"]*\.tar\.gz\)".*/\1/p' | head -n 1)
-    [ -n "$ASSET_URL" ] || ASSET_URL="https://github.com/Stepwise-Studio/opendialogue/releases/latest/download/opendialogue-0.1.0-linux-x86_64.tar.gz"
+    [ -n "$ASSET_URL" ] || ASSET_URL="https://github.com/Stepwise-Studio/opendialogue/releases/latest/download/opendialogue-0.1.1-linux-x86_64.tar.gz"
     TMPDIR_OD=$(mktemp -d)
     echo "Downloading OpenDialogue to a temporary folder ..."
     curl -fL --progress-bar -o "$TMPDIR_OD/release.tar.gz" "$ASSET_URL"
