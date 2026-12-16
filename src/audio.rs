@@ -195,19 +195,16 @@ pub fn list_mic_sources() -> Vec<MicSource> {
     {
         use cpal::traits::{DeviceTrait, HostTrait};
         let host = cpal::default_host();
-        let def_name = host.default_input_device().and_then(|d| d.name().ok());
         let Ok(devs) = host.input_devices() else {
             return Vec::new();
         };
         let mut out = Vec::new();
         for d in devs {
             if let Ok(name) = d.name() {
-                let is_default = def_name.as_deref() == Some(name.as_str());
                 out.push(MicSource {
                     serial: name.clone(),
                     name: name.clone(),
                     description: name,
-                    is_default,
                 });
             }
         }
@@ -310,19 +307,17 @@ pub fn list_system_sources() -> Vec<SystemSource> {
     {
         use cpal::traits::{DeviceTrait, HostTrait};
         let host = cpal::default_host();
-        let def_name = host.default_output_device().and_then(|d| d.name().ok());
         let Ok(devs) = host.output_devices() else {
             return Vec::new();
         };
         let mut out = Vec::new();
         for d in devs {
             if let Ok(name) = d.name() {
-                let is_default = def_name.as_deref() == Some(name.as_str());
                 out.push(SystemSource {
                     serial: name.clone(),
                     name: name.clone(),
                     description: name,
-                    is_default,
+                    is_monitor: false,
                 });
             }
         }
@@ -995,7 +990,7 @@ impl LiveCapture {
         stream_frames: bool,
     ) -> std::io::Result<(Self, std::sync::mpsc::Receiver<Utterance>, Option<std::sync::mpsc::Receiver<FrameEvent>>)> {
         use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::atomic::AtomicBool;
 
         let (tx, rx) = std::sync::mpsc::sync_channel(16);
         let (frame_tx, frame_rx) = if stream_frames {

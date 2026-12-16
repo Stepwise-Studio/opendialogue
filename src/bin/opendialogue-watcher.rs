@@ -539,6 +539,7 @@ fn shortcut_to_gnome_binding(shortcut: &str) -> String {
     out
 }
 
+#[cfg(not(target_os = "windows"))]
 fn gsettings_get(schema: &str, key: &str) -> Option<String> {
     let out = Command::new("gsettings")
         .args(["get", schema, key])
@@ -550,6 +551,7 @@ fn gsettings_get(schema: &str, key: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
+#[cfg(not(target_os = "windows"))]
 fn gsettings_set(schema: &str, key: &str, value: &str) -> bool {
     Command::new("gsettings")
         .args(["set", schema, key, value])
@@ -560,6 +562,7 @@ fn gsettings_set(schema: &str, key: &str, value: &str) -> bool {
         .unwrap_or(false)
 }
 
+#[cfg(not(target_os = "windows"))]
 fn gsettings_unquote(raw: &str) -> String {
     raw.trim().trim_matches('\'').to_string()
 }
