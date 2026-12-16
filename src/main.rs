@@ -1347,13 +1347,30 @@ fn save_auto_detect(on: bool) {
     let _ = std::fs::write(auto_detect_path(), if on { "on\n" } else { "off\n" });
 }
 
+fn pid_alive(pid: u32) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let Ok(out) = std::process::Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+            .output()
+        else {
+            return false;
+        };
+        String::from_utf8_lossy(&out.stdout).contains(&pid.to_string())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::path::Path::new(&format!("/proc/{pid}")).exists()
+    }
+}
+
 /// True while a watcher process from `watcher.pid` still exists.
 fn watcher_running() -> bool {
     let Ok(text) = std::fs::read_to_string(store::data_dir().join("watcher.pid")) else {
         return false;
     };
     match text.trim().parse::<u32>() {
-        Ok(pid) => std::path::Path::new(&format!("/proc/{pid}")).exists(),
+        Ok(pid) => pid_alive(pid),
         Err(_) => false,
     }
 }
@@ -1371,7 +1388,12 @@ fn ensure_watcher_running() {
     let Some(dir) = exe.parent() else {
         return;
     };
-    let watcher = dir.join("opendialogue-watcher");
+    let watcher_name = if cfg!(target_os = "windows") {
+        "opendialogue-watcher.exe"
+    } else {
+        "opendialogue-watcher"
+    };
+    let watcher = dir.join(watcher_name);
     let watcher = if watcher.exists() {
         watcher
     } else {
@@ -1512,6 +1534,13 @@ fn gsettings_unquote(raw: &str) -> String {
 /// GNOME Shell restart is needed for a custom keybinding change.
 /// Returns whether the binding was written.
 fn apply_shortcut_gsettings(shortcut: &str) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = shortcut;
+        return true;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
     let exe = std::env::current_exe()
         .unwrap_or_else(|_| std::path::PathBuf::from("opendialogue"));
     // The watcher binary applies the sibling app binary; when this
@@ -1586,6 +1615,7 @@ fn apply_shortcut_gsettings(shortcut: &str) -> bool {
     gsettings_set(&schema, "name", "'Toggle OpenDialogue meeting'")
         && gsettings_set(&schema, "command", &format!("'{command}'"))
         && gsettings_set(&schema, "binding", &format!("'{binding}'"))
+    }
 }
 
 fn instance_pidfile() -> std::path::PathBuf {
@@ -1596,7 +1626,7 @@ fn instance_pidfile() -> std::path::PathBuf {
 fn running_instance() -> Option<u32> {
     let text = std::fs::read_to_string(instance_pidfile()).ok()?;
     let pid: u32 = text.trim().parse().ok()?;
-    if std::path::Path::new(&format!("/proc/{pid}")).exists() {
+    if pid_alive(pid) {
         Some(pid)
     } else {
         None

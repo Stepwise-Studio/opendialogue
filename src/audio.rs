@@ -45,48 +45,83 @@ fn parse_sink_target(text: &str) -> Option<String> {
     node_name
 }
 
-/// Capture target for the default audio sink's monitor port, via wpctl.
+/// Capture target for the default audio sink's monitor port, via wpctl (Linux)
+/// or default WASAPI output device name (Windows).
 pub fn default_sink_target() -> Option<String> {
-    let out = Command::new("wpctl")
-        .args(["inspect", "@DEFAULT_AUDIO_SINK@"])
-        .output()
-        .ok()?;
-    parse_sink_target(&String::from_utf8_lossy(&out.stdout))
+    #[cfg(target_os = "windows")]
+    {
+        use cpal::traits::{DeviceTrait, HostTrait};
+        let host = cpal::default_host();
+        return host.default_output_device().and_then(|d| d.name().ok());
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let out = Command::new("wpctl")
+            .args(["inspect", "@DEFAULT_AUDIO_SINK@"])
+            .output()
+            .ok()?;
+        parse_sink_target(&String::from_utf8_lossy(&out.stdout))
+    }
 }
 
 /// Human-readable names of the default source and sink, for the UI.
 pub fn device_names() -> (String, String) {
-    fn inspect(node: &str) -> Option<String> {
-        let out = Command::new("wpctl")
-            .args(["inspect", node])
-            .output()
-            .ok()?;
-        let text = String::from_utf8_lossy(&out.stdout);
-        for line in text.lines() {
-            let line = line.trim();
-            if let Some(rest) = line.strip_prefix("description = ") {
-                let name = rest.trim().trim_matches('"').to_string();
-                if !name.is_empty() {
-                    return Some(name);
+    #[cfg(target_os = "windows")]
+    {
+        use cpal::traits::{DeviceTrait, HostTrait};
+        let host = cpal::default_host();
+        let mic = host
+            .default_input_device()
+            .and_then(|d| d.name().ok())
+            .unwrap_or_else(|| "Microphone".into());
+        let sys = host
+            .default_output_device()
+            .and_then(|d| d.name().ok())
+            .unwrap_or_else(|| "System audio".into());
+        return (mic, sys);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        fn inspect(node: &str) -> Option<String> {
+            let out = Command::new("wpctl")
+                .args(["inspect", node])
+                .output()
+                .ok()?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            for line in text.lines() {
+                let line = line.trim();
+                if let Some(rest) = line.strip_prefix("description = ") {
+                    let name = rest.trim().trim_matches('"').to_string();
+                    if !name.is_empty() {
+                        return Some(name);
+                    }
                 }
             }
+            None
         }
-        None
+        (
+            inspect("@DEFAULT_AUDIO_SOURCE@").unwrap_or_else(|| "Microphone".into()),
+            inspect("@DEFAULT_AUDIO_SINK@").unwrap_or_else(|| "System audio".into()),
+        )
     }
-    (
-        inspect("@DEFAULT_AUDIO_SOURCE@").unwrap_or_else(|| "Microphone".into()),
-        inspect("@DEFAULT_AUDIO_SINK@").unwrap_or_else(|| "System audio".into()),
-    )
 }
 
-/// Capture target for the default audio source (microphone), via wpctl.
-/// Returns the source node's serial, falling back to its node name.
+/// Capture target for the default audio source (microphone).
 pub fn default_source_target() -> Option<String> {
-    let out = Command::new("wpctl")
-        .args(["inspect", "@DEFAULT_AUDIO_SOURCE@"])
-        .output()
-        .ok()?;
-    parse_sink_target(&String::from_utf8_lossy(&out.stdout))
+    #[cfg(target_os = "windows")]
+    {
+        use cpal::traits::{DeviceTrait, HostTrait};
+        let host = cpal::default_host();
+        return host.default_input_device().and_then(|d| d.name().ok());
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let out = Command::new("wpctl")
+            .args(["inspect", "@DEFAULT_AUDIO_SOURCE@"])
+            .output()
+            .ok()?;
+        parse_sink_target(&String::from_utf8_lossy(&out.stdout))
+    }
 }
 
 /// One selectable microphone source from `pw-dump`.
@@ -154,15 +189,40 @@ pub fn parse_mic_sources(dump_json: &str) -> Vec<MicSource> {
     out
 }
 
-/// Enumerate microphone sources via `pw-dump`. Empty when unavailable.
+/// Enumerate microphone sources. Empty when unavailable.
 pub fn list_mic_sources() -> Vec<MicSource> {
-    let Ok(out) = Command::new("pw-dump").output() else {
-        return Vec::new();
-    };
-    if !out.status.success() {
-        return Vec::new();
+    #[cfg(target_os = "windows")]
+    {
+        use cpal::traits::{DeviceTrait, HostTrait};
+        let host = cpal::default_host();
+        let def_name = host.default_input_device().and_then(|d| d.name().ok());
+        let Ok(devs) = host.input_devices() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for d in devs {
+            if let Ok(name) = d.name() {
+                let is_default = def_name.as_deref() == Some(name.as_str());
+                out.push(MicSource {
+                    serial: name.clone(),
+                    name: name.clone(),
+                    description: name,
+                    is_default,
+                });
+            }
+        }
+        return out;
     }
-    parse_mic_sources(&String::from_utf8_lossy(&out.stdout))
+    #[cfg(not(target_os = "windows"))]
+    {
+        let Ok(out) = Command::new("pw-dump").output() else {
+            return Vec::new();
+        };
+        if !out.status.success() {
+            return Vec::new();
+        }
+        parse_mic_sources(&String::from_utf8_lossy(&out.stdout))
+    }
 }
 
 /// One selectable system-audio capture target from `pw-dump`.
@@ -244,15 +304,40 @@ pub fn parse_system_sources(dump_json: &str) -> Vec<SystemSource> {
     out
 }
 
-/// Enumerate system-audio targets via `pw-dump`. Empty when unavailable.
+/// Enumerate system-audio targets. Empty when unavailable.
 pub fn list_system_sources() -> Vec<SystemSource> {
-    let Ok(out) = Command::new("pw-dump").output() else {
-        return Vec::new();
-    };
-    if !out.status.success() {
-        return Vec::new();
+    #[cfg(target_os = "windows")]
+    {
+        use cpal::traits::{DeviceTrait, HostTrait};
+        let host = cpal::default_host();
+        let def_name = host.default_output_device().and_then(|d| d.name().ok());
+        let Ok(devs) = host.output_devices() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for d in devs {
+            if let Ok(name) = d.name() {
+                let is_default = def_name.as_deref() == Some(name.as_str());
+                out.push(SystemSource {
+                    serial: name.clone(),
+                    name: name.clone(),
+                    description: name,
+                    is_default,
+                });
+            }
+        }
+        return out;
     }
-    parse_system_sources(&String::from_utf8_lossy(&out.stdout))
+    #[cfg(not(target_os = "windows"))]
+    {
+        let Ok(out) = Command::new("pw-dump").output() else {
+            return Vec::new();
+        };
+        if !out.status.success() {
+            return Vec::new();
+        }
+        parse_system_sources(&String::from_utf8_lossy(&out.stdout))
+    }
 }
 
 /// Capture target for the default system-audio source: the default
@@ -662,9 +747,21 @@ impl Vad {
     }
 }
 
+#[cfg(not(target_os = "windows"))]
 pub struct LiveCapture {
     children: Vec<Child>,
     handles: Vec<std::thread::JoinHandle<()>>,
+    started: Instant,
+    pub mic_level: std::sync::Arc<std::sync::Mutex<f32>>,
+    pub sys_level: std::sync::Arc<std::sync::Mutex<f32>>,
+}
+
+#[cfg(target_os = "windows")]
+pub struct LiveCapture {
+    streams: Vec<cpal::Stream>,
+    handles: Vec<std::thread::JoinHandle<()>>,
+    paused: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    stop_flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
     started: Instant,
     pub mic_level: std::sync::Arc<std::sync::Mutex<f32>>,
     pub sys_level: std::sync::Arc<std::sync::Mutex<f32>>,
@@ -776,6 +873,7 @@ fn spawn_pw_cat(
     Ok((child, handle))
 }
 
+#[cfg(not(target_os = "windows"))]
 impl LiveCapture {
     /// Start live capture. `mic_target` is a `pw-cat --target` value
     /// (source serial or node name); `None` captures the default source.
@@ -887,6 +985,278 @@ impl LiveCapture {
         }
         self.started.elapsed().as_secs()
     }
+}
+
+#[cfg(target_os = "windows")]
+impl LiveCapture {
+    pub fn start(
+        mic_target: Option<&str>,
+        sys_target: Option<&str>,
+        stream_frames: bool,
+    ) -> std::io::Result<(Self, std::sync::mpsc::Receiver<Utterance>, Option<std::sync::mpsc::Receiver<FrameEvent>>)> {
+        use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let (tx, rx) = std::sync::mpsc::sync_channel(16);
+        let (frame_tx, frame_rx) = if stream_frames {
+            let (t, r) = std::sync::mpsc::sync_channel(512);
+            (Some(t), Some(r))
+        } else {
+            (None, None)
+        };
+        let mic_level = std::sync::Arc::new(std::sync::Mutex::new(0.0));
+        let sys_level = std::sync::Arc::new(std::sync::Mutex::new(0.0));
+        let paused = std::sync::Arc::new(AtomicBool::new(false));
+        let stop_flag = std::sync::Arc::new(AtomicBool::new(false));
+
+        let host = cpal::default_host();
+        let mic_dev = mic_target
+            .filter(|t| !t.is_empty())
+            .and_then(|name| {
+                host.input_devices()
+                    .ok()?
+                    .find(|d| d.name().ok().as_deref() == Some(name))
+            })
+            .or_else(|| host.default_input_device())
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "No microphone found"))?;
+
+        let sys_dev = sys_target
+            .filter(|t| !t.is_empty())
+            .and_then(|name| {
+                host.output_devices()
+                    .ok()?
+                    .find(|d| d.name().ok().as_deref() == Some(name))
+            })
+            .or_else(|| host.default_output_device())
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "No output device found"))?;
+
+        let mic_cfg = mic_dev
+            .default_input_config()
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+        let sys_cfg = sys_dev
+            .default_output_config()
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+
+        let (mic_stream, mic_handle) = spawn_cpal_capture(
+            &mic_dev,
+            mic_cfg,
+            "You",
+            mic_level.clone(),
+            tx.clone(),
+            frame_tx.clone(),
+            paused.clone(),
+            stop_flag.clone(),
+        )?;
+        let (sys_stream, sys_handle) = spawn_cpal_capture(
+            &sys_dev,
+            sys_cfg,
+            "Others",
+            sys_level.clone(),
+            tx,
+            frame_tx,
+            paused.clone(),
+            stop_flag.clone(),
+        )?;
+        mic_stream
+            .play()
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+        sys_stream
+            .play()
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+
+        Ok((
+            Self {
+                streams: vec![mic_stream, sys_stream],
+                handles: vec![mic_handle, sys_handle],
+                paused,
+                stop_flag,
+                started: Instant::now(),
+                mic_level,
+                sys_level,
+            },
+            rx,
+            frame_rx,
+        ))
+    }
+
+    pub fn elapsed(&self) -> Duration {
+        self.started.elapsed()
+    }
+
+    pub fn level(&self, mic: bool) -> f32 {
+        let arc = if mic { &self.mic_level } else { &self.sys_level };
+        arc.lock().map(|l| *l).unwrap_or(0.0)
+    }
+
+    pub fn pause(&self) {
+        self.paused.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn resume(&self) {
+        self.paused.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn stop(mut self) -> u64 {
+        self.paused.store(false, std::sync::atomic::Ordering::Relaxed);
+        self.stop_flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.streams.clear();
+        for h in self.handles.drain(..) {
+            let _ = h.join();
+        }
+        self.started.elapsed().as_secs()
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn spawn_cpal_capture(
+    device: &cpal::Device,
+    supported_cfg: cpal::SupportedStreamConfig,
+    speaker: &'static str,
+    level: std::sync::Arc<std::sync::Mutex<f32>>,
+    tx: std::sync::mpsc::SyncSender<Utterance>,
+    frame_tx: Option<std::sync::mpsc::SyncSender<FrameEvent>>,
+    paused: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    stop_flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> std::io::Result<(cpal::Stream, std::thread::JoinHandle<()>)> {
+    use cpal::traits::DeviceTrait;
+    use std::sync::atomic::Ordering;
+
+    let sample_format = supported_cfg.sample_format();
+    let cfg: cpal::StreamConfig = supported_cfg.into();
+    let channels = cfg.channels.max(1) as usize;
+    let in_rate = cfg.sample_rate.0.max(1) as f64;
+    let (pcm_tx, pcm_rx) = std::sync::mpsc::sync_channel::<Vec<f32>>(128);
+
+    let err_fn = |_err| {};
+    let paused_cb = paused.clone();
+    let push_mono = move |mono: Vec<f32>| {
+        if !paused_cb.load(Ordering::Relaxed) && !mono.is_empty() {
+            let _ = pcm_tx.try_send(mono);
+        }
+    };
+
+    let stream = match sample_format {
+        cpal::SampleFormat::F32 => {
+            let push = push_mono.clone();
+            device.build_input_stream(
+                &cfg,
+                move |data: &[f32], _| {
+                    let mono: Vec<f32> = data
+                        .chunks(channels)
+                        .map(|ch| ch.iter().copied().sum::<f32>() / ch.len() as f32)
+                        .collect();
+                    push(mono);
+                },
+                err_fn,
+                None,
+            )
+        }
+        cpal::SampleFormat::I16 => {
+            let push = push_mono.clone();
+            device.build_input_stream(
+                &cfg,
+                move |data: &[i16], _| {
+                    let mono: Vec<f32> = data
+                        .chunks(channels)
+                        .map(|ch| {
+                            ch.iter().map(|&s| s as f32 / 32768.0).sum::<f32>() / ch.len() as f32
+                        })
+                        .collect();
+                    push(mono);
+                },
+                err_fn,
+                None,
+            )
+        }
+        cpal::SampleFormat::U16 => device.build_input_stream(
+            &cfg,
+            move |data: &[u16], _| {
+                let mono: Vec<f32> = data
+                    .chunks(channels)
+                    .map(|ch| {
+                        ch.iter()
+                            .map(|&s| (s as f32 - 32768.0) / 32768.0)
+                            .sum::<f32>()
+                            / ch.len() as f32
+                    })
+                    .collect();
+                push_mono(mono);
+            },
+            err_fn,
+            None,
+        ),
+        other => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                format!("Unsupported sample format: {other:?}"),
+            ));
+        }
+    }
+    .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+
+    let streaming = frame_tx.is_some();
+    let handle = std::thread::spawn(move || {
+        let mut vad = Vad::new(speaker);
+        let mut resampled: Vec<f32> = Vec::with_capacity(FRAME * 2);
+        let step = in_rate / 16000.0;
+        let mut frac_pos = 0.0f64;
+        let mut prev_sample = 0.0f32;
+        let mut has_prev = false;
+
+        while !stop_flag.load(Ordering::Relaxed) {
+            let chunk = match pcm_rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(c) => c,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            };
+            if (in_rate - 16000.0).abs() < 1.0 {
+                resampled.extend_from_slice(&chunk);
+            } else {
+                for &s in &chunk {
+                    if !has_prev {
+                        prev_sample = s;
+                        has_prev = true;
+                        continue;
+                    }
+                    while frac_pos < 1.0 {
+                        let v = prev_sample + (s - prev_sample) * frac_pos as f32;
+                        resampled.push(v);
+                        frac_pos += step;
+                    }
+                    frac_pos -= 1.0;
+                    prev_sample = s;
+                }
+            }
+            while resampled.len() >= FRAME {
+                let frame: Vec<f32> = resampled.drain(..FRAME).collect();
+                let rms = (frame.iter().map(|s| s * s).sum::<f32>() / frame.len() as f32).sqrt();
+                if let Ok(mut l) = level.lock() {
+                    *l = rms.max(*l * 0.85);
+                }
+                let utt = vad.push_frame(&frame);
+                if let Some(ftx) = &frame_tx {
+                    let _ = ftx.send(FrameEvent {
+                        speaker,
+                        samples: frame,
+                        prob: vad.last_prob,
+                        stream_t: vad.stream_t - FRAME as f64 / 16000.0,
+                    });
+                }
+                if !streaming {
+                    if let Some(u) = utt {
+                        let _ = tx.send(u);
+                    }
+                }
+            }
+        }
+        if !streaming {
+            if let Some(u) = vad.finish() {
+                let _ = tx.send(u);
+            }
+        }
+    });
+
+    Ok((stream, handle))
 }
 
 #[cfg(test)]

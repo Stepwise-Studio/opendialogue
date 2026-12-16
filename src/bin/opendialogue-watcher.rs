@@ -58,19 +58,33 @@ const WEAK_NEEDED_STREAK: u32 = 15;
 const AUTO_DETECT_FILE: &str = "auto-detect.txt";
 
 fn data_dir() -> PathBuf {
-    let base = match std::env::var("XDG_DATA_HOME") {
-        Ok(xdg) if !xdg.is_empty() => PathBuf::from(xdg),
-        _ => {
-            let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-            PathBuf::from(home).join(".local/share")
-        }
-    };
-    let modern = base.join("opendialogue");
-    let legacy = base.join("neverland-meetings");
-    if !modern.exists() && legacy.exists() {
-        let _ = std::fs::rename(&legacy, &modern);
+    #[cfg(target_os = "windows")]
+    {
+        let base = std::env::var("LOCALAPPDATA")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .or_else(|| std::env::var("APPDATA").ok().filter(|s| !s.is_empty()))
+            .or_else(|| std::env::var("USERPROFILE").ok().filter(|s| !s.is_empty()))
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        return base.join("OpenDialogue");
     }
-    modern
+    #[cfg(not(target_os = "windows"))]
+    {
+        let base = match std::env::var("XDG_DATA_HOME") {
+            Ok(xdg) if !xdg.is_empty() => PathBuf::from(xdg),
+            _ => {
+                let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+                PathBuf::from(home).join(".local/share")
+            }
+        };
+        let modern = base.join("opendialogue");
+        let legacy = base.join("neverland-meetings");
+        if !modern.exists() && legacy.exists() {
+            let _ = std::fs::rename(&legacy, &modern);
+        }
+        modern
+    }
 }
 
 /// How an app is classified for the detection tiers. Matching is by
@@ -287,16 +301,27 @@ fn auto_detect_enabled(dir: &Path) -> bool {
         .unwrap_or(true)
 }
 
+#[cfg(not(target_os = "windows"))]
 fn dump_now() -> Option<Value> {
     let out = Command::new("pw-dump").output().ok()?;
     serde_json::from_slice(&out.stdout).ok()
+}
+
+#[cfg(target_os = "windows")]
+fn dump_now() -> Option<Value> {
+    None
 }
 
 /// The app binary next to this watcher (modern name, then legacy).
 fn sibling_app() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
-    let modern = dir.join("opendialogue");
+    let modern_name = if cfg!(target_os = "windows") {
+        "opendialogue.exe"
+    } else {
+        "opendialogue"
+    };
+    let modern = dir.join(modern_name);
     if modern.exists() {
         Some(modern)
     } else {
@@ -308,23 +333,51 @@ fn sibling_app() -> Option<PathBuf> {
 /// Ask via desktop notification. Returns true when the user pressed the
 /// Start action, which launches the app already recording.
 fn ask_and_launch() -> bool {
-    let Ok(out) = Command::new("notify-send")
-        .args([
-            "--app-name=OpenDialogue",
-            "--wait",
-            "--expire-time=60000",
-            "--action=start=Start transcribing",
-            "Meeting detected",
-            "A meeting seems to be in progress.",
-        ])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .output()
-    else {
-        return false;
-    };
-    if String::from_utf8_lossy(&out.stdout).trim() != "start" {
-        return false;
+    #[cfg(target_os = "windows")]
+    {
+        let out = Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "Add-Type -AssemblyName PresentationFramework; \
+                 $res = [System.Windows.MessageBox]::Show(\
+                 'A meeting seems to be in progress. Start transcribing with OpenDialogue?', \
+                 'OpenDialogue - Meeting detected', \
+                 [System.Windows.MessageBoxButton]::YesNo, \
+                 [System.Windows.MessageBoxImage]::Information); \
+                 if ($res -eq 'Yes') { Write-Output 'start' }",
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .output();
+        let Ok(out) = out else {
+            return false;
+        };
+        if String::from_utf8_lossy(&out.stdout).trim() != "start" {
+            return false;
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let Ok(out) = Command::new("notify-send")
+            .args([
+                "--app-name=OpenDialogue",
+                "--wait",
+                "--expire-time=60000",
+                "--action=start=Start transcribing",
+                "Meeting detected",
+                "A meeting seems to be in progress.",
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .output()
+        else {
+            return false;
+        };
+        if String::from_utf8_lossy(&out.stdout).trim() != "start" {
+            return false;
+        }
     }
     let Some(app) = sibling_app() else {
         eprintln!("watcher: sibling opendialogue binary not found");
@@ -345,12 +398,29 @@ fn ask_and_launch() -> bool {
     }
 }
 
+fn pid_alive(pid: u32) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let Ok(out) = Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+            .output()
+        else {
+            return false;
+        };
+        String::from_utf8_lossy(&out.stdout).contains(&pid.to_string())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Path::new(&format!("/proc/{pid}")).exists()
+    }
+}
+
 /// One watcher only: a pid file whose process still exists blocks a second.
 fn already_running(dir: &Path) -> bool {
     let pidfile = dir.join("watcher.pid");
     if let Ok(text) = std::fs::read_to_string(&pidfile) {
         if let Ok(pid) = text.trim().parse::<u32>() {
-            if Path::new(&format!("/proc/{pid}")).exists() {
+            if pid_alive(pid) {
                 return true;
             }
         }
@@ -498,6 +568,13 @@ fn gsettings_unquote(raw: &str) -> String {
 /// reusing the existing entry (matched by command, name, or an
 /// already-equal binding) or creating `opendialogue-toggle/`.
 fn apply_shortcut_gsettings(shortcut: &str) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = shortcut;
+        return true;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
     let Some(app) = sibling_app() else {
         eprintln!("watcher: sibling opendialogue binary not found");
         return false;
@@ -552,6 +629,7 @@ fn apply_shortcut_gsettings(shortcut: &str) -> bool {
     gsettings_set(&schema, "name", "'Toggle OpenDialogue meeting'")
         && gsettings_set(&schema, "command", &format!("'{command}'"))
         && gsettings_set(&schema, "binding", &format!("'{binding}'"))
+    }
 }
 
 fn main() {

@@ -2,7 +2,7 @@
 name = "opendialogue"
 version = "0.1.1"
 edition = "2024"
-description = "OpenDialogue — local-first meeting transcription for Linux. Rust + GPUI, everything on-device."
+description = "OpenDialogue — local-first meeting transcription for Linux and Windows. Rust + GPUI, everything on-device."
 license = "MIT"
 
 [dependencies]
@@ -15,6 +15,9 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 whisper-rs = "0.14"
 hound = "3"
 parakeet-rs = { version = "0.5", features = ["sortformer"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+cpal = "0.15"
 
 [dev-dependencies]
 serial_test = "3"
