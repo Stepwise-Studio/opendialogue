@@ -2,6 +2,7 @@ mod assets;
 mod audio;
 mod store;
 mod transcribe;
+mod updater;
 
 use crate::assets::{avatar_image, hero_bg_image, huge_icon};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -929,6 +930,8 @@ pub struct AppView {
     bufs: std::collections::HashMap<&'static str, PendingChunk>,
     capsule_writer_stop: Arc<AtomicBool>,
     capsule_writer: Option<std::thread::JoinHandle<()>>,
+    update_state: updater::UpdateState,
+    _update_task: Option<Task<()>>,
 }
 
 /// Lowercase, punctuation-free, single-spaced text for echo matching.
@@ -2251,6 +2254,8 @@ impl AppView {
             bufs: std::collections::HashMap::new(),
             capsule_writer_stop: Arc::new(AtomicBool::new(false)),
             capsule_writer: None,
+            update_state: updater::UpdateState::Idle,
+            _update_task: None,
         };
         if !profile_name_saved.is_empty() {
             view.profile_name_input.update(cx, |state, cx| {
@@ -2286,6 +2291,27 @@ impl AppView {
                 reclaim_file_pages();
                 delay = Duration::from_secs(60);
             }
+        }));
+        view._update_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(4)).await;
+            let res = cx
+                .background_executor()
+                .spawn(async move { updater::check_latest_release() })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match res {
+                    Ok(Some(asset)) => {
+                        this.update_state = updater::UpdateState::Available(asset);
+                    }
+                    Ok(None) => {
+                        this.update_state = updater::UpdateState::UpToDate;
+                    }
+                    Err(_) => {
+                        this.update_state = updater::UpdateState::Idle;
+                    }
+                }
+                cx.notify();
+            });
         }));
         // Always-on intent poll: shortcut and watcher launches signal this
         // running copy through tiny files in the data dir.
@@ -3509,6 +3535,115 @@ impl AppView {
         cx.notify();
     }
 
+    fn check_for_updates(&mut self, cx: &mut Context<Self>) {
+        if matches!(
+            self.update_state,
+            updater::UpdateState::Checking | updater::UpdateState::Updating(_)
+        ) {
+            return;
+        }
+        self.update_state = updater::UpdateState::Checking;
+        cx.notify();
+        self._update_task = Some(cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { updater::check_latest_release() })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match res {
+                    Ok(Some(asset)) => {
+                        this.update_state = updater::UpdateState::Available(asset);
+                    }
+                    Ok(None) => {
+                        this.update_state = updater::UpdateState::UpToDate;
+                    }
+                    Err(e) => {
+                        this.update_state = updater::UpdateState::Error(e);
+                    }
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    fn start_update(&mut self, cx: &mut Context<Self>) {
+        let updater::UpdateState::Available(asset) = self.update_state.clone() else {
+            return;
+        };
+        self.update_state = updater::UpdateState::Updating(asset.version.clone());
+        cx.notify();
+        self._update_task = Some(cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { updater::download_and_install(&asset) })
+                .await;
+            match res {
+                Ok(exe_path) => {
+                    #[cfg(not(target_os = "windows"))]
+                    {
+                        let _ = std::process::Command::new(&exe_path).spawn();
+                    }
+                    let _ = exe_path;
+                    let _ = cx.update(|cx| cx.quit());
+                }
+                Err(e) => {
+                    let _ = this.update(cx, |this, cx| {
+                        this.update_state = updater::UpdateState::Error(e);
+                        cx.notify();
+                    });
+                }
+            }
+        }));
+    }
+
+    fn update_badge_pill(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        match &self.update_state {
+            updater::UpdateState::Available(asset) => h_flex()
+                .id("home-update-now")
+                .absolute()
+                .top_3()
+                .right(px(56.))
+                .h(px(32.))
+                .px_3()
+                .gap_2()
+                .items_center()
+                .rounded_full()
+                .bg(tag_tint("sky", 0.16))
+                .hover(|this| this.bg(tag_tint("sky", 0.24)))
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.start_update(cx);
+                    cx.stop_propagation();
+                }))
+                .child(
+                    div()
+                        .text_xs()
+                        .font_medium()
+                        .text_color(tag_ink("sky"))
+                        .child(format!("{} available · Update now", asset.version)),
+                )
+                .into_any_element(),
+            updater::UpdateState::Updating(ver) => h_flex()
+                .absolute()
+                .top_3()
+                .right(px(56.))
+                .h(px(32.))
+                .px_3()
+                .items_center()
+                .rounded_full()
+                .bg(gpui_kit::hsla(0.0, 0.0, 1.0, 0.07))
+                .child(
+                    div()
+                        .text_xs()
+                        .font_medium()
+                        .text_color(gpui_kit::hsla(0.0, 0.0, 1.0, 0.72))
+                        .child(format!("Updating to {ver}…")),
+                )
+                .into_any_element(),
+            _ => div().into_any_element(),
+        }
+    }
+
     /// Small zinc pill button used for row actions, chips, and nav.
     fn small_btn<F>(
         &self,
@@ -4636,6 +4771,7 @@ impl AppView {
                             .justify_center()
                             .child(sentence_row),
                     )
+                    .child(self.update_badge_pill(cx))
                     .child(
                         div()
                             .id("settings-icon")
@@ -9505,10 +9641,109 @@ impl AppView {
             .child(nav)
             .child(div().flex_1())
             .child(
-                div()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child("Stored on this device."),
+                v_flex()
+                    .gap_2()
+                    .w_full()
+                    .child(match &self.update_state {
+                        updater::UpdateState::Available(asset) => h_flex()
+                            .id("settings-update-now")
+                            .items_center()
+                            .justify_between()
+                            .w_full()
+                            .px_3()
+                            .py_2()
+                            .rounded(px(10.))
+                            .bg(tag_tint("sky", 0.16))
+                            .hover(|this| this.bg(tag_tint("sky", 0.24)))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.start_update(cx);
+                                cx.stop_propagation();
+                            }))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_semibold()
+                                    .text_color(tag_ink("sky"))
+                                    .child(format!("Update to {}", asset.version)),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_medium()
+                                    .text_color(tag_ink("sky"))
+                                    .child("Update now"),
+                            )
+                            .into_any_element(),
+                        updater::UpdateState::Updating(ver) => div()
+                            .text_xs()
+                            .text_color(tag_ink("sky"))
+                            .child(format!("Updating to {ver}…"))
+                            .into_any_element(),
+                        updater::UpdateState::Checking => div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child("Checking for updates…")
+                            .into_any_element(),
+                        updater::UpdateState::UpToDate => h_flex()
+                            .id("settings-check-updates")
+                            .gap_2()
+                            .items_center()
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.check_for_updates(cx);
+                                cx.stop_propagation();
+                            }))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.muted_foreground)
+                                    .child("Up to date · Check again"),
+                            )
+                            .into_any_element(),
+                        updater::UpdateState::Error(_) => h_flex()
+                            .id("settings-check-updates")
+                            .gap_2()
+                            .items_center()
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.check_for_updates(cx);
+                                cx.stop_propagation();
+                            }))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(tag_ink("rose"))
+                                    .child("Update failed · Retry"),
+                            )
+                            .into_any_element(),
+                        updater::UpdateState::Idle => h_flex()
+                            .id("settings-check-updates")
+                            .gap_2()
+                            .items_center()
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.check_for_updates(cx);
+                                cx.stop_propagation();
+                            }))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.muted_foreground)
+                                    .hover(|this| this.text_color(gpui_kit::hsla(0.0, 0.0, 1.0, 0.85)))
+                                    .child("Check for updates"),
+                            )
+                            .into_any_element(),
+                    })
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(format!(
+                                "v{} · Stored on this device.",
+                                updater::CURRENT_VERSION
+                            )),
+                    ),
             );
 
         let section_body: gpui_kit::AnyElement = match self.settings_tab {
