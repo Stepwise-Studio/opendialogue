@@ -1118,14 +1118,14 @@ fn save_selected_sys(selected: &Option<String>) {
 /// the muted solid used by tag pills, swatches and preset avatars.
 fn palette_hsl(key: &str) -> (f32, f32, f32) {
     match key {
-        "sky" => (0.553, 0.85, 0.60),
-        "teal" => (0.480, 0.70, 0.55),
-        "green" => (0.380, 0.65, 0.55),
-        "amber" => (0.110, 0.85, 0.60),
-        "orange" => (0.070, 0.85, 0.58),
-        "rose" => (0.970, 0.80, 0.66),
-        "violet" => (0.750, 0.70, 0.70),
-        _ => (0.0, 0.0, 0.62),
+        "sky" => (0.575, 0.48, 0.54),
+        "teal" => (0.475, 0.40, 0.50),
+        "green" => (0.400, 0.38, 0.50),
+        "amber" => (0.105, 0.50, 0.54),
+        "orange" => (0.068, 0.52, 0.54),
+        "rose" => (0.975, 0.48, 0.58),
+        "violet" => (0.735, 0.42, 0.58),
+        _ => (0.0, 0.0, 0.68),
     }
 }
 
@@ -1144,14 +1144,17 @@ const TAG_COLORS: [(&str, &str); 8] = [
     ("violet", "Violet"),
 ];
 
-/// Brightened ink used for tag text and icons on a tint wash.
+/// Soft desaturated ink used for tag text and icons on a tint wash.
 fn tag_ink(key: &str) -> gpui_kit::Hsla {
     let (h, sat, _) = palette_hsl(key);
-    gpui_kit::hsla(h, sat.min(0.85), 0.76, 1.0)
+    gpui_kit::hsla(h, sat.min(0.52), 0.75, 1.0)
 }
 
-/// Translucent wash behind a tag pill or swatch label.
+/// Subtle translucent wash behind a tag pill or swatch label.
 fn tag_tint(key: &str, alpha: f32) -> gpui_kit::Hsla {
+    if key == "zinc" || !TAG_COLORS.iter().any(|(k, _)| *k == key) {
+        return gpui_kit::hsla(0.0, 0.0, 1.0, alpha * 0.5);
+    }
     let (h, sat, light) = palette_hsl(key);
     gpui_kit::hsla(h, sat, light, alpha)
 }
@@ -1159,8 +1162,8 @@ fn tag_tint(key: &str, alpha: f32) -> gpui_kit::Hsla {
 /// Solid colour for picker swatches.
 fn tag_swatch(key: &str) -> gpui_kit::Hsla {
     let (h, sat, _) = palette_hsl(key);
-    let light = if key == "zinc" { 0.42 } else { 0.55 };
-    gpui_kit::hsla(h, sat, light, 1.0)
+    let light = if key == "zinc" { 0.45 } else { 0.54 };
+    gpui_kit::hsla(h, (sat * 1.15).min(0.58), light, 1.0)
 }
 
 /// Default-avatar preset keys (same palette as tags).
@@ -3696,9 +3699,7 @@ impl AppView {
                     .px_2()
                     .py_1()
                     .rounded_full()
-                    .border_1()
-                    .border_color(tag_tint(&tag.color, 0.35))
-                    .bg(tag_tint(&tag.color, 0.16))
+                    .bg(tag_tint(&tag.color, 0.14))
                     .child(huge_icon(tag_icon_key(&tag.icon), 13., ink))
                     .child(
                         div()
@@ -3872,9 +3873,7 @@ impl AppView {
                             .px_2()
                             .py_1()
                             .rounded_full()
-                            .border_1()
-                            .border_color(tag_tint(&info.color, 0.35))
-                            .bg(tag_tint(&info.color, 0.16))
+                            .bg(tag_tint(&info.color, 0.14))
                             .child(huge_icon(tag_icon_key(&info.icon), 13., ink))
                             .child(
                                 div()
@@ -5650,18 +5649,16 @@ impl AppView {
                 .into_any_element()
         } else {
             let first = meeting.tag_details.first();
-            let (first_name, first_bg, first_fg, first_border) = match first {
+            let (first_name, first_bg, first_fg) = match first {
                 Some(d) => (
                     d.name.clone(),
-                    tag_tint(&d.color, 0.16),
+                    tag_tint(&d.color, 0.14),
                     tag_ink(&d.color),
-                    tag_tint(&d.color, 0.35),
                 ),
                 None => (
                     meeting.tags[0].clone(),
-                    gpui_kit::hsla(0.0, 0.0, 1.0, 0.08),
-                    gpui_kit::hsla(0.0, 0.0, 1.0, 0.82),
-                    gpui_kit::hsla(0.0, 0.0, 1.0, 0.12),
+                    gpui_kit::hsla(0.0, 0.0, 1.0, 0.07),
+                    gpui_kit::hsla(0.0, 0.0, 1.0, 0.75),
                 ),
             };
             let mut cell = h_flex().gap_2().items_center().child(
@@ -5671,8 +5668,6 @@ impl AppView {
                     .px_2()
                     .py_1()
                     .rounded_full()
-                    .border_1()
-                    .border_color(first_border)
                     .bg(first_bg)
                     .child(huge_icon(
                         first.map(|d| tag_icon_key(&d.icon)).unwrap_or("tag"),
@@ -8570,9 +8565,7 @@ impl AppView {
                             .px_2()
                             .py_1()
                             .rounded_full()
-                            .border_1()
-                            .border_color(tag_tint(&info.color, 0.35))
-                            .bg(tag_tint(&info.color, 0.16))
+                            .bg(tag_tint(&info.color, 0.14))
                             .child(huge_icon(tag_icon_key(&info.icon), 13., pill_ink))
                             .child(
                                 div()
@@ -8883,9 +8876,7 @@ impl AppView {
                                     .px_2()
                                     .py_1()
                                     .rounded_full()
-                                    .border_1()
-                                    .border_color(tag_tint(&self.new_tag_color, 0.35))
-                                    .bg(tag_tint(&self.new_tag_color, 0.16))
+                                    .bg(tag_tint(&self.new_tag_color, 0.14))
                                     .child(huge_icon(&self.new_tag_icon, 13., ink))
                                     .child(
                                         div()
