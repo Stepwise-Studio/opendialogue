@@ -51,19 +51,33 @@ pub struct Segment {
 }
 
 pub fn data_dir() -> PathBuf {
-    let base = match std::env::var("XDG_DATA_HOME") {
-        Ok(xdg) if !xdg.is_empty() => PathBuf::from(xdg),
-        _ => {
-            let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-            PathBuf::from(home).join(".local/share")
-        }
-    };
-    let modern = base.join("opendialogue");
-    let legacy = base.join("neverland-meetings");
-    if !modern.exists() && legacy.exists() {
-        let _ = std::fs::rename(&legacy, &modern);
+    #[cfg(target_os = "windows")]
+    {
+        let base = std::env::var("LOCALAPPDATA")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .or_else(|| std::env::var("APPDATA").ok().filter(|s| !s.is_empty()))
+            .or_else(|| std::env::var("USERPROFILE").ok().filter(|s| !s.is_empty()))
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        return base.join("OpenDialogue");
     }
-    modern
+    #[cfg(not(target_os = "windows"))]
+    {
+        let base = match std::env::var("XDG_DATA_HOME") {
+            Ok(xdg) if !xdg.is_empty() => PathBuf::from(xdg),
+            _ => {
+                let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+                PathBuf::from(home).join(".local/share")
+            }
+        };
+        let modern = base.join("opendialogue");
+        let legacy = base.join("neverland-meetings");
+        if !modern.exists() && legacy.exists() {
+            let _ = std::fs::rename(&legacy, &modern);
+        }
+        modern
+    }
 }
 
 /// An `OPENDIALOGUE_*` env var with fallback to its legacy `NEVERLAND_*` name.
