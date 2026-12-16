@@ -8544,20 +8544,19 @@ impl AppView {
                 .into_any_element();
         }
 
-        // Existing tags: chip, meeting count, delete.
-        let mut rows = v_flex().gap_1().w_full();
+        // Existing tags: wrapping side-by-side chips with edit and delete actions.
+        let mut rows = h_flex().flex_wrap().gap_2().w_full();
         for info in &self.tags_list {
             let tid = info.id;
             let pill_ink = tag_ink(&info.color);
             rows = rows.child(
                 h_flex()
-                    .gap_3()
+                    .gap_1()
                     .items_center()
-                    .w_full()
-                    .px_3()
-                    .py_2()
-                    .rounded(px(12.))
-                    .hover(|this| this.bg(gpui_kit::hsla(0.0, 0.0, 1.0, 0.04)))
+                    .p_1()
+                    .rounded_full()
+                    .bg(gpui_kit::hsla(0.0, 0.0, 1.0, 0.03))
+                    .hover(|this| this.bg(gpui_kit::hsla(0.0, 0.0, 1.0, 0.06)))
                     .child(
                         h_flex()
                             .gap_1()
@@ -8577,40 +8576,29 @@ impl AppView {
                     )
                     .child(
                         div()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child(format!(
-                                "{} meeting{}",
-                                info.count,
-                                if info.count == 1 { "" } else { "s" }
-                            )),
-                    )
-                    .child(div().flex_1())
-                    .child(
-                        div()
                             .id(format!("settings-tag-edit-{}", tid))
-                            .size(px(32.))
+                            .size(px(26.))
                             .flex_shrink_0()
                             .rounded_full()
                             .flex()
                             .items_center()
                             .justify_center()
                             .cursor_pointer()
-                            .hover(|this| this.bg(gpui_kit::hsla(0.0, 0.0, 1.0, 0.07)))
+                            .hover(|this| this.bg(gpui_kit::hsla(0.0, 0.0, 1.0, 0.08)))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.open_tag_edit_modal(tid, window, cx);
                                 cx.stop_propagation();
                             }))
                             .child(huge_icon(
                                 "pencil",
-                                15.,
-                                gpui_kit::hsla(0.0, 0.0, 1.0, 0.62),
+                                13.,
+                                gpui_kit::hsla(0.0, 0.0, 1.0, 0.56),
                             )),
                     )
                     .child(
                         div()
                             .id(format!("settings-tag-delete-{}", tid))
-                            .size(px(32.))
+                            .size(px(26.))
                             .flex_shrink_0()
                             .rounded_full()
                             .flex()
@@ -8626,8 +8614,8 @@ impl AppView {
                             }))
                             .child(huge_icon(
                                 "trash",
-                                15.,
-                                gpui_kit::hsla(0.972, 0.89, 0.68, 0.85),
+                                13.,
+                                gpui_kit::hsla(0.972, 0.65, 0.68, 0.78),
                             )),
                     ),
             );
