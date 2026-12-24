@@ -133,7 +133,7 @@ export default class OpenDialogueCapsuleExtension extends Extension {
         this._pauseBtn = circleButton(PAUSE_STYLE);
         this._pauseBtn.set_y_align(Clutter.ActorAlign.CENTER);
         // Official Hugeicons pause/play glyphs.
-        this._pauseGlyphBox = new St.Bin();
+        this._pauseGlyphBox = new St.Widget({layout_manager: new Clutter.BinLayout()});
         this._pauseGlyphBox.set_width(16);
         this._pauseGlyphBox.set_height(16);
         this._pauseGlyphBox.set_x_align(Clutter.ActorAlign.CENTER);
