@@ -62,6 +62,8 @@ install_files() {
     chmod +x "$BIN_DIR/opendialogue" "$BIN_DIR/opendialogue-watcher"
 
     cp "$HERE/capsule/extension.js" "$HERE/capsule/metadata.json" "$EXT_DIR/"
+    mkdir -p "$EXT_DIR/icons"
+    cp "$HERE/capsule/icons/"*.svg "$EXT_DIR/icons/"
     cp "$HERE/packaging/opendialogue.svg" "$ICON_DIR/opendialogue.svg"
     sed "s|__BIN__|$BIN_DIR|g" "$HERE/packaging/opendialogue.desktop" > "$APPS_DIR/opendialogue.desktop"
     sed "s|__BIN__|$BIN_DIR|g" "$HERE/packaging/opendialogue-watcher.desktop" > "$AUTOSTART_DIR/opendialogue-watcher.desktop"
