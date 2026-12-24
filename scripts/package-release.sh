@@ -11,9 +11,10 @@ echo "Building release binaries (version $VERSION) ..."
 cargo build --release
 
 rm -rf "$OUT"
-mkdir -p "$OUT/capsule" "$OUT/packaging"
+mkdir -p "$OUT/capsule/icons" "$OUT/packaging"
 cp target/release/opendialogue target/release/opendialogue-watcher "$OUT/"
 cp capsule/extension.js capsule/metadata.json "$OUT/capsule/"
+cp capsule/icons/*.svg "$OUT/capsule/icons/"
 cp packaging/install.sh packaging/opendialogue.desktop packaging/opendialogue-watcher.desktop packaging/opendialogue.svg "$OUT/packaging/"
 cp packaging/install.sh "$OUT/install.sh"
 cp README.md LICENSE "$OUT/"
