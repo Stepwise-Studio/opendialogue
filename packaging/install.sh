@@ -56,6 +56,8 @@ download() { # url dest sha256-or-empty label
 
 install_files() {
     echo "Installing OpenDialogue to $PREFIX ..."
+    fresh_capsule=0
+    [ -f "$EXT_DIR/metadata.json" ] || fresh_capsule=1
     mkdir -p "$BIN_DIR" "$APPS_DIR" "$ICON_DIR" "$AUTOSTART_DIR" "$EXT_DIR"
     cp "$HERE/opendialogue" "$BIN_DIR/opendialogue"
     cp "$HERE/opendialogue-watcher" "$BIN_DIR/opendialogue-watcher"
@@ -69,6 +71,9 @@ install_files() {
     sed "s|__BIN__|$BIN_DIR|g" "$HERE/packaging/opendialogue-watcher.desktop" > "$AUTOSTART_DIR/opendialogue-watcher.desktop"
 
     echo "  binaries:  $BIN_DIR/opendialogue (+ watcher)"
+    if [ "$fresh_capsule" = 1 ] && command -v gnome-extensions >/dev/null 2>&1; then
+        gnome-extensions enable opendialogue-capsule@opendialogue 2>/dev/null || echo "  After login, enable OpenDialogue Capsule in GNOME Extensions."
+    fi
     echo "  capsule:   $EXT_DIR"
     echo "  launcher:  $APPS_DIR/opendialogue.desktop"
 }
@@ -114,12 +119,12 @@ check_deps() {
 if [ "$MODELS_ONLY" = 0 ] && { [ ! -x "$HERE/opendialogue" ] || [ ! -x "$HERE/opendialogue-watcher" ]; }; then
     ASSET_URL=$(curl -fsSL "https://api.github.com/repos/Stepwise-Studio/opendialogue/releases/latest" \
         | sed -n 's/.*"browser_download_url": *"\(https:[^"]*\.tar\.gz\)".*/\1/p' | head -n 1)
-    [ -n "$ASSET_URL" ] || ASSET_URL="https://github.com/Stepwise-Studio/opendialogue/releases/latest/download/opendialogue-0.1.1-linux-x86_64.tar.gz"
+    [ -n "$ASSET_URL" ] || ASSET_URL="https://github.com/Stepwise-Studio/opendialogue/releases/download/v0.1.3/opendialogue-0.1.3-linux-x86_64.tar.gz"
     TMPDIR_OD=$(mktemp -d)
     echo "Downloading OpenDialogue to a temporary folder ..."
     curl -fL --progress-bar -o "$TMPDIR_OD/release.tar.gz" "$ASSET_URL"
     tar xzf "$TMPDIR_OD/release.tar.gz" -C "$TMPDIR_OD"
-    EXTRACTED=$(find "$TMPDIR_OD" -maxdepth 3 -name install.sh | head -n 1)
+    EXTRACTED=$(find "$TMPDIR_OD" -mindepth 2 -maxdepth 2 -name install.sh | head -n 1)
     [ -n "$EXTRACTED" ] || { echo "error: could not find install.sh in the downloaded release." >&2; rm -rf "$TMPDIR_OD"; exit 1; }
     status=0
     "$EXTRACTED" "$@" || status=$?

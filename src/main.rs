@@ -3402,12 +3402,41 @@ impl AppView {
         self.capsule_paused.store(self.paused, Ordering::Relaxed);
     }
 
+    // GNOME can leave an enabled extension inactive after a rapid reload.
+    // Only recover that specific state, respecting both opt-out switches.
+    #[cfg(target_os = "linux")]
+    fn recover_capsule() {
+        use std::process::Command;
+        const UUID: &str = "opendialogue-capsule@opendialogue";
+        let listed = |filter: &str| {
+            Command::new("gnome-extensions").args(["list", filter]).output()
+                .is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).lines().any(|l| l == UUID))
+        };
+        if !listed("--inactive") || !listed("--enabled") {
+            return;
+        }
+        if !Command::new("gsettings").args(["get", "org.gnome.shell", "disable-user-extensions"])
+            .output().is_ok_and(|o| o.status.success() && o.stdout == b"false\n") {
+            return;
+        }
+        if Command::new("gnome-extensions").args(["disable", UUID]).status().is_ok_and(|s| s.success()) {
+            std::thread::sleep(Duration::from_millis(800));
+            let _ = Command::new("gnome-extensions").args(["enable", UUID]).status();
+            std::thread::sleep(Duration::from_millis(800));
+            if !listed("--active") {
+                eprintln!("[capsule] GNOME did not activate the extension");
+            }
+        }
+    }
+
     /// Background thread feeding the capsule: levels at 10 Hz, plus the
     /// Stop button's command file.
     fn start_capsule_writer(&mut self) {
         let Some(cap) = &self.capture else {
             return;
         };
+        #[cfg(target_os = "linux")]
+        std::thread::spawn(Self::recover_capsule);
         let mic = cap.mic_level.clone();
         let sys = cap.sys_level.clone();
         // Clear any stale capsule intents from a previous meeting
@@ -7080,6 +7109,7 @@ impl AppView {
                 let mut seg_text_div = div()
                     .id(format!("seg-text-{seg_id}"))
                     .relative()
+                    .min_w_0()
                     .w_full()
                     .text_base()
                     .line_height(px(26.))
@@ -7266,6 +7296,7 @@ impl AppView {
                                     v_flex()
                                         .gap_1()
                                         .flex_1()
+                                        .min_w_0()
                                         .child(
                                             div()
                                                 .id(format!("seg-head-{seg_id}"))
